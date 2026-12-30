@@ -3,6 +3,7 @@ import { ConfigModule } from "@nestjs/config";
 import { APP_FILTER, APP_GUARD } from "@nestjs/core";
 import { ThrottlerGuard, ThrottlerModule } from "@nestjs/throttler";
 
+import { AnotacoesModule } from "./anotacoes/anotacoes.module.js";
 import { AutenticacaoModule } from "./autenticacao/autenticacao.module.js";
 import { AccessGuard } from "./common/auth/access.guard.js";
 import { DomainExceptionFilter } from "./common/filters/domain-exception.filter.js";
@@ -20,6 +21,7 @@ import { PrismaModule } from "./prisma/prisma.module.js";
     PrismaModule,
     HealthModule,
     AutenticacaoModule,
+    AnotacoesModule,
   ],
   providers: [
     { provide: APP_GUARD, useClass: ThrottlerGuard },

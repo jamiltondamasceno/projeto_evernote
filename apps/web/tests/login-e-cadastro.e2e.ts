@@ -8,9 +8,13 @@ async function enviarLogin(page: Page, email: string, senha: string) {
   await page.getByRole("button", { name: "Entrar" }).click();
 }
 
+/** Nome da pessoa logada na barra lateral (o menu do celular tem outra cópia, oculta). */
+const nomeNaBarra = (page: Page, nome: string) => page.getByRole("complementary").getByText(nome, { exact: true });
+
 test("cadastra, sai e entra de novo", async ({ page, context }) => {
   const { email } = await cadastrar(page, { nome: "Ana Souza" });
-  await expect(page.getByRole("heading", { name: "Olá, Ana Souza" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Anotações" })).toBeVisible();
+  await expect(nomeNaBarra(page, "Ana Souza")).toBeVisible();
 
   // O token fica fora do alcance do JavaScript da página.
   const [cookie] = await context.cookies();
@@ -27,18 +31,20 @@ test("cadastra, sai e entra de novo", async ({ page, context }) => {
 
   await enviarLogin(page, email.toUpperCase(), SENHA);
   await expect(page).toHaveURL("/anotacoes");
-  await expect(page.getByRole("heading", { name: "Olá, Ana Souza" })).toBeVisible();
+  await expect(nomeNaBarra(page, "Ana Souza")).toBeVisible();
 });
 
 test("depois de sair, voltar no navegador não mostra a área logada", async ({ page }) => {
-  await cadastrar(page);
+  await cadastrar(page, { nome: "Ana Souza" });
+  await expect(nomeNaBarra(page, "Ana Souza")).toBeVisible();
   await page.getByRole("button", { name: "Sair" }).click();
   await expect(page).toHaveURL("/entrar");
 
   await page.goBack();
 
   await expect(page).toHaveURL("/entrar");
-  await expect(page.getByRole("heading", { name: "Olá, Ana" })).toBeHidden();
+  await expect(page.getByRole("heading", { name: "Entrar" })).toBeVisible();
+  await expect(nomeNaBarra(page, "Ana Souza")).toBeHidden();
 });
 
 test("mostra os erros do cadastro nos campos, sem apagar o que foi digitado", async ({ page }) => {
@@ -144,8 +150,12 @@ for (const width of [320, 390]) {
       await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
       expect(await temRolagemHorizontal()).toBe(false);
     }
-    await cadastrar(page, { nome: "N".repeat(100) });
-    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    const nome = "N".repeat(100);
+    await cadastrar(page, { nome });
+    await expect(page.getByRole("heading", { name: "Crie sua primeira anotação" })).toBeVisible();
+    expect(await temRolagemHorizontal()).toBe(false);
+    await page.getByRole("button", { name: "Abrir menu" }).click();
+    await expect(page.getByRole("dialog").getByText(nome)).toBeVisible();
     expect(await temRolagemHorizontal()).toBe(false);
   });
 }

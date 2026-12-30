@@ -1,0 +1,94 @@
+import { ApiSimulada, paginaDe } from "./support/api-simulada";
+import { PORTA_WEB_API_SIMULADA } from "./support/portas";
+import { campo, expect, test } from "./support/test";
+
+const URL_WEB = `http://localhost:${PORTA_WEB_API_SIMULADA}`;
+const api = new ApiSimulada();
+
+test.use({ baseURL: URL_WEB, viewport: { width: 390, height: 844 } });
+// Um teste por vez: todos usam a mesma porta para a api simulada.
+test.describe.configure({ mode: "default" });
+
+test.beforeEach(async ({ context }) => {
+  await context.addCookies([{ name: "sessao", value: "token", url: URL_WEB, httpOnly: true }]);
+});
+test.afterEach(() => api.desligar());
+
+test("com a api fora do ar mostra o erro, e tentar de novo recupera o painel", async ({ page }) => {
+  await page.goto("/anotacoes");
+  const alerta = page.getByRole("main").getByRole("alert");
+  await expect(alerta).toContainText("Não foi possível carregar suas anotações");
+  await expect(page.getByRole("heading", { level: 1, name: "Anotações" })).toBeVisible();
+
+  // Ainda fora do ar: o aviso continua, sem quebrar a tela.
+  await page.getByRole("button", { name: "Tentar de novo" }).click();
+  await expect(page.getByRole("button", { name: "Tentar de novo" })).toBeEnabled();
+  await expect(alerta).toBeVisible();
+
+  api.responder = ({ pagina }) => paginaDe(3, pagina);
+  await api.ligar();
+  await page.getByRole("button", { name: "Tentar de novo" }).click();
+
+  await expect(page.getByText("3 anotações", { exact: true })).toBeVisible();
+  await expect(alerta).toBeHidden();
+  await page.getByRole("button", { name: "Abrir menu" }).click();
+  await expect(page.getByRole("dialog").getByText("Ana Souza")).toBeVisible();
+});
+
+test("o erro de uma busca não fica preso na busca seguinte", async ({ page }) => {
+  api.responder = ({ busca, pagina }) => {
+    if (busca === "falha") throw new Error("falha simulada");
+    return paginaDe(3, pagina);
+  };
+  await api.ligar();
+  await page.goto("/anotacoes?busca=falha");
+  await expect(page.getByRole("main").getByRole("alert")).toBeVisible();
+
+  await campo(page, "Buscar pelo título").fill("nota");
+  await campo(page, "Buscar pelo título").press("Enter");
+
+  await expect(page.getByText("3 anotações", { exact: true })).toBeVisible();
+});
+
+test("mostra o carregamento ao abrir o painel e a cada busca", async ({ page }) => {
+  let liberar = () => {};
+  api.responder = async ({ pagina }) => {
+    await new Promise<void>((pronto) => (liberar = pronto));
+    return paginaDe(3, pagina);
+  };
+  await api.ligar();
+  const carregando = page.getByText("Carregando anotações…").filter({ visible: true });
+
+  await page.goto("/anotacoes", { waitUntil: "commit" });
+  await expect(carregando).toBeVisible();
+  liberar();
+  await expect(page.getByText("3 anotações", { exact: true })).toBeVisible();
+
+  await campo(page, "Buscar pelo título").fill("nota");
+  await campo(page, "Buscar pelo título").press("Enter");
+  await expect(carregando).toBeVisible();
+  await expect(async () => {
+    liberar();
+    await expect(page.getByText("3 anotações", { exact: true })).toBeVisible({ timeout: 500 });
+  }).toPass();
+});
+
+test("falha ao carregar mais mantém a lista e deixa tentar de novo", async ({ page }) => {
+  let isComFalha = true;
+  api.responder = ({ pagina }) => {
+    if (pagina === 2 && isComFalha) throw new Error("falha simulada");
+    return paginaDe(25, pagina);
+  };
+  await api.ligar();
+  await page.goto("/anotacoes");
+  const cards = page.getByRole("main").getByRole("listitem");
+  await expect(cards).toHaveCount(20);
+
+  await page.getByRole("button", { name: "Carregar mais" }).click();
+  await expect(page.getByRole("main").getByRole("alert")).toHaveText(/Não foi possível carregar mais anotações/);
+  await expect(cards).toHaveCount(20);
+
+  isComFalha = false;
+  await page.getByRole("button", { name: "Carregar mais" }).click();
+  await expect(cards).toHaveCount(25);
+});
