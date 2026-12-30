@@ -33,6 +33,7 @@ import type { Response } from "express";
 
 import type { AuthUser } from "../common/auth/auth-user.js";
 import { CurrentUser } from "../common/auth/current-user.decorator.js";
+import { LIMITE_PAINEL } from "../common/limites.js";
 import { AnotacoesService } from "./anotacoes.service.js";
 import { type ArquivoEnviado, EnvioImagemInterceptor } from "./envio-imagem.interceptor.js";
 
@@ -40,6 +41,7 @@ import { type ArquivoEnviado, EnvioImagemInterceptor } from "./envio-imagem.inte
 export class AnotacoesController {
   constructor(private readonly anotacoes: AnotacoesService) {}
 
+  @Throttle({ default: LIMITE_PAINEL })
   @Get()
   listar(
     @CurrentUser() usuario: AuthUser,

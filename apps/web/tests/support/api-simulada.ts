@@ -4,7 +4,7 @@ import type { ListaAnotacoes } from "@app/shared";
 
 import { PORTA_API_SIMULADA } from "./portas";
 
-type Responder = (consulta: { busca: string; pagina: number }) => ListaAnotacoes | Promise<ListaAnotacoes>;
+type Responder = (consulta: { busca: string; situacao: string; pagina: number }) => ListaAnotacoes | Promise<ListaAnotacoes>;
 
 /**
  * Api de mentira para os estados que a verdadeira não produz sob comando: fora do ar,
@@ -37,7 +37,11 @@ export class ApiSimulada {
       resposta.writeHead(status, { "content-type": "application/json" }).end(JSON.stringify(corpo));
     if (pathname === "/autenticacao/usuario") return void enviar(200, { nome: "Ana Souza" });
     try {
-      const consulta = { busca: searchParams.get("busca") ?? "", pagina: Number(searchParams.get("pagina")) };
+      const consulta = {
+        busca: searchParams.get("busca") ?? "",
+        situacao: searchParams.get("situacao") ?? "",
+        pagina: Number(searchParams.get("pagina")),
+      };
       enviar(200, await this.responder(consulta));
     } catch {
       enviar(500, { statusCode: 500, code: "INTERNAL_ERROR", message: "Erro interno" });
@@ -54,7 +58,9 @@ export function paginaDe(total: number, pagina: number): ListaAnotacoes {
     anotacoes: Array.from({ length: quantidade }, (_, i) => ({
       id: `00000000-0000-7000-8000-${String(inicio + i + 1).padStart(12, "0")}`,
       titulo: `Nota ${inicio + i + 1}`,
+      destaquesTitulo: [],
       resumo: "Começo da descrição",
+      destaquesResumo: [],
       concluida: i % 3 === 0,
       versaoImagem: null,
       criadoEm: "2026-01-01T12:00:00.000Z",

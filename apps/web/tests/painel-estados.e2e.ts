@@ -50,8 +50,8 @@ test("o erro de uma busca não fica preso na busca seguinte", async ({ page }) =
   await page.goto("/anotacoes?busca=falha");
   await expect(page.getByRole("main").getByRole("alert")).toBeVisible();
 
-  await campo(page, "Buscar pelo título").fill("nota");
-  await campo(page, "Buscar pelo título").press("Enter");
+  await campo(page, "Buscar nas anotações").fill("nota");
+  await campo(page, "Buscar nas anotações").press("Enter");
 
   await expect(page.getByText("3 anotações", { exact: true })).toBeVisible();
 });
@@ -72,11 +72,59 @@ test("mostra o carregamento ao abrir o painel e a cada busca", async ({ page }) 
   await expect(page.getByText("3 anotações", { exact: true })).toBeVisible();
 
   espera = criarEspera();
-  await campo(page, "Buscar pelo título").fill("nota");
-  await campo(page, "Buscar pelo título").press("Enter");
+  await campo(page, "Buscar nas anotações").fill("nota");
+  await campo(page, "Buscar nas anotações").press("Enter");
   await expect(carregando).toBeVisible();
   espera.liberar();
   await expect(page.getByText("3 anotações", { exact: true })).toBeVisible();
+});
+
+test("uma busca antiga que demora mais não aparece no lugar da nova", async ({ page }) => {
+  const lenta = criarEspera();
+  const recebidas: string[] = [];
+  api.responder = async ({ busca, pagina }) => {
+    recebidas.push(busca);
+    if (busca === "re") await lenta.promessa;
+    return paginaDe(busca === "re" ? 9 : busca === "reu" ? 4 : 3, pagina);
+  };
+  await api.ligar();
+  await page.goto("/anotacoes");
+  await expect(page.getByText("3 anotações", { exact: true })).toBeVisible();
+
+  await campo(page, "Buscar nas anotações").pressSequentially("re");
+  await expect.poll(() => recebidas).toContain("re");
+  await campo(page, "Buscar nas anotações").pressSequentially("u");
+  await expect(page.getByText("4 anotações", { exact: true })).toBeVisible();
+  const respostaLenta = page.waitForEvent("requestfinished").catch(() => undefined);
+  lenta.liberar();
+  await Promise.race([respostaLenta, page.evaluate(() => new Promise((r) => requestIdleCallback(r)))]);
+
+  await expect(page.getByText("4 anotações", { exact: true })).toBeVisible();
+  await expect(page.getByText("9 anotações", { exact: true })).toHaveCount(0);
+  await expect(campo(page, "Buscar nas anotações")).toHaveValue("reu");
+  await expect(page).toHaveURL("/anotacoes?busca=reu");
+});
+
+test("mudar o filtro com o Carregar mais em andamento começa da primeira página", async ({ page }) => {
+  const espera = criarEspera();
+  api.responder = async ({ situacao, pagina }) => {
+    if (pagina === 2) await espera.promessa;
+    return paginaDe(situacao === "ativas" ? 30 : 45, pagina);
+  };
+  await api.ligar();
+  await page.goto("/anotacoes");
+  const cards = page.getByRole("main").getByRole("listitem");
+  await page.getByRole("button", { name: "Carregar mais" }).click();
+  await expect(page.getByRole("button", { name: "Carregando…" })).toBeVisible();
+
+  await page.getByRole("link", { name: "Ativas" }).click();
+
+  await expect(page.getByText("30 anotações", { exact: true })).toBeVisible();
+  espera.liberar();
+  await expect(page.getByRole("button", { name: "Carregar mais" })).toBeVisible();
+  await expect(cards).toHaveCount(20);
+  await page.getByRole("button", { name: "Carregar mais" }).click();
+  await expect(cards).toHaveCount(30);
 });
 
 test("falha ao carregar mais mantém a lista e deixa tentar de novo", async ({ page }) => {

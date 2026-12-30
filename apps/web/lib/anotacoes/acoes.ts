@@ -8,6 +8,7 @@ import {
   consultaAnotacoesSchema,
   type DadosAnotacao,
   dadosAnotacaoSchema,
+  type FiltrosAnotacoes,
   idAnotacaoSchema,
   type ListaAnotacoes,
 } from "@app/shared";
@@ -36,22 +37,30 @@ const PRAZO_ENVIO_MS = 30_000;
 export type MaisAnotacoes = ListaAnotacoes & { isListaInteira: boolean };
 
 /**
- * Página seguinte da lista. `totalNaTela` é o total que a pessoa está vendo: se ele mudou,
- * anotações entraram ou saíram desde então, as páginas andaram e a seguinte poderia pular
- * itens. Nesse caso a lista é relida desde o começo. Devolve null se não der para carregar.
+ * Continuação da lista. `naTela` é o que a pessoa está vendo: quantas anotações e o total. Se o
+ * total mudou, anotações entraram ou saíram desde então, as páginas andaram e a continuação
+ * poderia pular itens. Nesse caso a lista é relida desde o começo. Devolve null se não der para
+ * carregar.
  */
 export async function carregarMaisAnotacoes(
-  consulta: ConsultaAnotacoes,
-  totalNaTela: number,
+  filtros: FiltrosAnotacoes,
+  naTela: { quantidade: number; total: number },
 ): Promise<MaisAnotacoes | null> {
-  const validacao = consultaAnotacoesSchema.safeParse(consulta);
+  const { quantidade, total } = naTela;
+  const validacao = consultaAnotacoesSchema.safeParse({
+    ...filtros,
+    pagina: Math.ceil(quantidade / ANOTACOES_POR_PAGINA) + 1,
+  });
   if (!validacao.success) return null;
 
   try {
-    const { busca, pagina } = validacao.data;
-    const seguinte = await buscarAnotacoes({ busca, pagina });
-    if (seguinte.total === totalNaTela) return { ...seguinte, isListaInteira: false };
-    return { ...(await buscarAtePagina({ busca, pagina })), isListaInteira: true };
+    const { pagina } = validacao.data;
+    // Anotações que saíram da tela ao serem concluídas deixam a última página incompleta: ela
+    // é relida, porque as seguintes andaram para trás. As repetidas ficam por conta da tela.
+    const isPaginaCompleta = quantidade % ANOTACOES_POR_PAGINA === 0;
+    const continuacao = await buscarPaginas(validacao.data, isPaginaCompleta ? pagina : pagina - 1);
+    if (continuacao.total === total) return { ...continuacao, isListaInteira: false };
+    return { ...(await buscarPaginas(validacao.data, 1)), isListaInteira: true };
   } catch (error) {
     unstable_rethrow(error); // o redirect para /entrar não é falha
     console.error("Falha ao carregar mais anotações:", error instanceof Error ? error.name : "erro desconhecido");
@@ -59,12 +68,15 @@ export async function carregarMaisAnotacoes(
   }
 }
 
-/** Uma página de cada vez, parando na última: o valor recebido não vira uma rajada de chamadas à api. */
-async function buscarAtePagina({ busca, pagina }: ConsultaAnotacoes): Promise<ListaAnotacoes> {
+/**
+ * Da página `primeira` até a da consulta. Uma de cada vez, parando na última: o valor recebido
+ * não vira uma rajada de chamadas à api.
+ */
+async function buscarPaginas(consulta: ConsultaAnotacoes, primeira: number): Promise<ListaAnotacoes> {
   const anotacoes: AnotacaoResumida[] = [];
   let total = 0;
-  for (let atual = 1; atual <= pagina; atual++) {
-    const lida = await buscarAnotacoes({ busca, pagina: atual });
+  for (let pagina = primeira; pagina <= consulta.pagina; pagina++) {
+    const lida = await buscarAnotacoes({ ...consulta, pagina });
     anotacoes.push(...lida.anotacoes);
     total = lida.total;
     if (lida.anotacoes.length < ANOTACOES_POR_PAGINA) break;
