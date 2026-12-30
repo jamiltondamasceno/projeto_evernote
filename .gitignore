@@ -3,6 +3,7 @@ node_modules
 dist
 .next
 coverage
+apps/api/uploads
 playwright-report
 test-results
 .env

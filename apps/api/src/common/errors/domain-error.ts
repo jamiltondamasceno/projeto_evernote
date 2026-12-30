@@ -44,6 +44,10 @@ export abstract class ServiceUnavailableDomainError extends DomainError {
   readonly status = 503;
 }
 
+export abstract class PayloadTooLargeDomainError extends DomainError {
+  readonly status = 413;
+}
+
 export abstract class UnprocessableDomainError extends DomainError {
   readonly status = 422;
 }

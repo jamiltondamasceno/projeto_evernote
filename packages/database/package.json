@@ -13,12 +13,14 @@
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate dev",
     "db:deploy": "prisma migrate deploy",
-    "db:deploy:test": "node scripts/deploy-test.mjs",
+    "db:deploy:test": "node scripts/prisma-test.mjs migrate deploy",
     "db:seed": "prisma db seed",
+    "db:seed:test": "node scripts/prisma-test.mjs db seed",
     "db:studio": "prisma studio",
     "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc --noEmit",
-    "lint": "eslint ."
+    "lint": "eslint .",
+    "test": "vitest run"
   },
   "dependencies": {
     "@prisma/adapter-pg": "7.10.0",
@@ -27,11 +29,13 @@
   "devDependencies": {
     "@app/eslint-config": "workspace:*",
     "@app/typescript-config": "workspace:*",
+    "@node-rs/argon2": "2.2.2",
     "@types/node": "24.19.1",
     "dotenv": "18.0.6",
     "eslint": "9.39.5",
     "prisma": "7.10.0",
     "tsx": "4.23.15",
-    "typescript": "6.0.3"
+    "typescript": "6.0.3",
+    "vitest": "5.0.3"
   }
 }

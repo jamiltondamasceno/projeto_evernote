@@ -10,3 +10,33 @@ generator client {
 datasource db {
   provider = "postgresql"
 }
+
+model Usuario {
+  id           String     @id @default(uuid(7)) @db.Uuid
+  nome         String
+  /// Sempre em minúsculas: a migration tem um CHECK que garante isso.
+  email        String     @unique
+  senhaHash    String
+  criadoEm     DateTime   @default(now()) @db.Timestamptz(3)
+  atualizadoEm DateTime   @updatedAt @db.Timestamptz(3)
+  deletadoEm   DateTime?  @db.Timestamptz(3)
+  anotacoes    Anotacao[]
+}
+
+model Anotacao {
+  id           String    @id @default(uuid(7)) @db.Uuid
+  usuarioId    String    @db.Uuid
+  titulo       String
+  /// Vazia quando a pessoa não escreve nada.
+  descricao    String    @default("")
+  concluida    Boolean   @default(false)
+  /// Nome do arquivo gerado pela api; o arquivo fica em PASTA_IMAGENS.
+  imagem       String?
+  criadoEm     DateTime  @default(now()) @db.Timestamptz(3)
+  atualizadoEm DateTime  @updatedAt @db.Timestamptz(3)
+  deletadoEm   DateTime? @db.Timestamptz(3)
+  usuario      Usuario   @relation(fields: [usuarioId], references: [id], onDelete: Restrict)
+
+  /// Cobre a chave estrangeira e a listagem: dono, da mais recente para a mais antiga.
+  @@index([usuarioId, criadoEm(sort: Desc), id(sort: Desc)])
+}

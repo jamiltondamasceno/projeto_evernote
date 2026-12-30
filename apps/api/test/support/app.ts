@@ -8,8 +8,8 @@ import { TestUserGuard } from "./test-user.guard.js";
 
 /**
  * Sobe a aplicação completa com a mesma configuração do main.ts.
- * `asUser` troca o guard de acesso pelo TestUserGuard (usuário no cabeçalho x-test-user),
- * para testar isolamento antes de o recurso de conta e acesso existir.
+ * `asUser` troca o guard de acesso pelo TestUserGuard (usuário no cabeçalho x-test-user).
+ * Para testar com usuário e token de verdade, prefira criarSessao (support/sessao.ts).
  */
 export async function createTestApp(options: { controllers?: Type[]; asUser?: boolean } = {}): Promise<INestApplication> {
   const builder = Test.createTestingModule({

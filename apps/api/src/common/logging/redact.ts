@@ -4,7 +4,7 @@ const RULES: [RegExp, string][] = [
   [/\b([a-z][a-z0-9+.-]*:\/\/)[^\s:@/]+:[^\s@/]+@/gi, "$1***@"],
   [/\bBearer\s+[\w.~+/=-]+/g, "Bearer ***"],
   [/\beyJ[\w-]+\.[\w-]+\.[\w-]+/g, "***"],
-  [/\b(password|passwordHash|senha|secret|token|refreshToken|accessToken)(["']?\s*[:=]\s*)("[^"]*"|'[^']*'|[^\s,;}]+)/gi, "$1$2***"],
+  [/\b(password|passwordHash|senha|senhaHash|secret|token|refreshToken|accessToken)(["']?\s*[:=]\s*)("[^"]*"|'[^']*'|[^\s,;}]+)/gi, "$1$2***"],
   [/[\w.+-]+@[\w-]+(\.[\w-]+)+/g, "***@***"],
 ];
 
