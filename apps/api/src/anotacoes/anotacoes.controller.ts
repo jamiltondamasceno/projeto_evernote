@@ -1,6 +1,9 @@
 import { finished } from "node:stream";
 
 import {
+  type AlteracaoAnotacao,
+  alteracaoAnotacaoSchema,
+  type Anotacao,
   type ConsultaAnotacoes,
   consultaAnotacoesSchema,
   type DadosAnotacao,
@@ -12,8 +15,12 @@ import {
 import {
   Body,
   Controller,
+  Delete,
   Get,
+  HttpCode,
+  HttpStatus,
   Param,
+  Patch,
   Post,
   Query,
   Res,
@@ -49,6 +56,29 @@ export class AnotacoesController {
     @UploadedFile() imagem?: ArquivoEnviado,
   ): Promise<IdAnotacao> {
     return this.anotacoes.criar(usuario.id, dados, imagem?.buffer);
+  }
+
+  @Get(":id")
+  obter(@CurrentUser() usuario: AuthUser, @Param({ schema: idAnotacaoSchema }) { id }: IdAnotacao): Promise<Anotacao> {
+    return this.anotacoes.obter(usuario.id, id);
+  }
+
+  // Aceita JSON ou, para enviar imagem, multipart/form-data.
+  @Patch(":id")
+  @UseInterceptors(EnvioImagemInterceptor)
+  alterar(
+    @CurrentUser() usuario: AuthUser,
+    @Param({ schema: idAnotacaoSchema }) { id }: IdAnotacao,
+    @Body({ schema: alteracaoAnotacaoSchema }) alteracao: AlteracaoAnotacao,
+    @UploadedFile() imagem?: ArquivoEnviado,
+  ): Promise<Anotacao> {
+    return this.anotacoes.alterar(usuario.id, id, alteracao, imagem?.buffer);
+  }
+
+  @Delete(":id")
+  @HttpCode(HttpStatus.NO_CONTENT)
+  excluir(@CurrentUser() usuario: AuthUser, @Param({ schema: idAnotacaoSchema }) { id }: IdAnotacao): Promise<void> {
+    return this.anotacoes.excluir(usuario.id, id);
   }
 
   // Cada card do painel pede a sua imagem: o limite geral acabaria em poucas visitas.

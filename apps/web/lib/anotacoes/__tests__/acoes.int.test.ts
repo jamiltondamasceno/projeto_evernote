@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { API_URL } from "@/mocks/api-url";
 import { server } from "@/mocks/server";
 
-import { carregarMaisAnotacoes, criarAnotacao } from "../acoes";
+import { carregarMaisAnotacoes, criarAnotacao, definirConclusao, excluirAnotacao, salvarAnotacao } from "../acoes";
 
 // Só o que o Next fornece por requisição é simulado; a api é simulada pelo MSW.
 const definirCookie = vi.hoisted(() => vi.fn());
@@ -20,7 +20,7 @@ const criarAnotacoes = (quantidade: number): AnotacaoResumida[] =>
     titulo: `Nota ${i + 1}`,
     resumo: "",
     concluida: false,
-    temImagem: false,
+    versaoImagem: null,
     criadoEm: "2026-01-01T12:00:00.000Z",
   }));
 
@@ -101,12 +101,13 @@ describe("carregarMaisAnotacoes", () => {
   });
 });
 
+const formulario = (campos: Record<string, string | File>) => {
+  const formData = new FormData();
+  for (const [nome, valor] of Object.entries(campos)) formData.set(nome, valor);
+  return formData;
+};
+
 describe("criarAnotacao", () => {
-  const formulario = (campos: Record<string, string | File>) => {
-    const formData = new FormData();
-    for (const [nome, valor] of Object.entries(campos)) formData.set(nome, valor);
-    return formData;
-  };
   const imagem = new File(["conteudo"], "férias na praia.png", { type: "image/png" });
   const responder = (status: number, corpo: object) =>
     server.use(http.post(`${API_URL}/anotacoes`, () => HttpResponse.json(corpo, { status })));
@@ -172,6 +173,106 @@ describe("criarAnotacao", () => {
     responder(corpo.statusCode, corpo);
     await expect(criarAnotacao(formulario({ titulo: "x" }))).resolves.toEqual({
       mensagem: "Não foi possível salvar agora. Tente de novo em instantes.",
+    });
+  });
+});
+
+describe("ações sobre uma anotação", () => {
+  const ID = "00000000-0000-7000-8000-000000000001";
+  const ROTA = `${API_URL}/anotacoes/${ID}`;
+  const NAO_ENCONTRADA = "Esta anotação não foi encontrada. Ela pode ter sido excluída.";
+  const ANOTACAO = {
+    id: ID,
+    titulo: "x",
+    descricao: "",
+    concluida: true,
+    versaoImagem: null,
+    criadoEm: "2026-01-01T12:00:00.000Z",
+    atualizadoEm: "2026-01-01T12:00:00.000Z",
+  };
+  const falhar = (status: number) =>
+    server.use(
+      http.all(ROTA, () => HttpResponse.json({ statusCode: status, code: "X", message: "Aguarde" }, { status })),
+    );
+
+  describe("salvarAnotacao", () => {
+    let recebido: Record<string, FormDataEntryValue>;
+    beforeEach(() => {
+      server.use(
+        http.patch(ROTA, async ({ request }) => {
+          recebido = Object.fromEntries(await request.formData());
+          return HttpResponse.json(ANOTACAO);
+        }),
+      );
+    });
+
+    it("envia também a caixa desmarcada, avisa e troca o formulário pela anotação", async () => {
+      await expect(salvarAnotacao(ID, formulario({ titulo: " Feira ", descricao: "" }))).rejects.toMatchObject({
+        digest: expect.stringContaining(`;replace;/anotacoes/${ID};`),
+      });
+      expect(recebido).toEqual({ titulo: "Feira", descricao: "", concluida: "false" });
+      expect(definirCookie).toHaveBeenCalledWith("aviso", "anotacao-salva", expect.anything());
+    });
+
+    it("pede a remoção da imagem, a não ser que venha uma nova", async () => {
+      const campos = { titulo: "x", removerImagem: "true" };
+      await expect(salvarAnotacao(ID, formulario(campos))).rejects.toThrow();
+      expect(recebido.removerImagem).toBe("true");
+
+      const imagem = new File(["conteudo"], "a.png", { type: "image/png" });
+      await expect(salvarAnotacao(ID, formulario({ ...campos, imagem }))).rejects.toThrow();
+      expect(Object.keys(recebido)).toEqual(["titulo", "descricao", "concluida", "imagem"]);
+    });
+
+    it("explica quando a anotação foi excluída em outro lugar", async () => {
+      falhar(404);
+      await expect(salvarAnotacao(ID, formulario({ titulo: "x" }))).resolves.toEqual({ mensagem: NAO_ENCONTRADA });
+    });
+  });
+
+  it.each([true, false])("definirConclusao(%s) envia só o estado desejado, sem recarregar a tela", async (concluida) => {
+    let corpo: unknown;
+    server.use(
+      http.patch(ROTA, async ({ request }) => {
+        corpo = await request.json();
+        return HttpResponse.json(ANOTACAO);
+      }),
+    );
+    await expect(definirConclusao(ID, concluida)).resolves.toEqual({});
+    expect(corpo).toEqual({ concluida });
+    // Gravar cookie faria o Next refazer a lista e perder as páginas carregadas.
+    expect(definirCookie).not.toHaveBeenCalled();
+  });
+
+  it("excluirAnotacao avisa e volta ao painel sem deixar a anotação no histórico", async () => {
+    server.use(http.delete(ROTA, () => new HttpResponse(null, { status: 204 })));
+    await expect(excluirAnotacao(ID)).rejects.toMatchObject({ digest: expect.stringContaining(";replace;/anotacoes;") });
+    expect(definirCookie).toHaveBeenCalledWith("aviso", "anotacao-excluida", expect.anything());
+  });
+
+  describe.each([
+    ["definirConclusao", (id: string) => definirConclusao(id, true), "Não foi possível mudar a situação"],
+    ["excluirAnotacao", excluirAnotacao, "Não foi possível excluir agora"],
+  ])("%s", (_nome, executar, erroGeral) => {
+    it.each([
+      [404, NAO_ENCONTRADA],
+      [429, "Aguarde"],
+      [500, erroGeral],
+    ])("explica o erro %i da api", async (status, mensagem) => {
+      falhar(status);
+      const { erro } = await executar(ID);
+      expect(erro).toContain(mensagem);
+      expect(definirCookie).not.toHaveBeenCalled();
+    });
+
+    it("com a sessão encerrada, leva a /entrar", async () => {
+      falhar(401);
+      await expect(executar(ID)).rejects.toMatchObject({ digest: expect.stringContaining("/entrar") });
+    });
+
+    // Sem handler para o endereço, qualquer chamada à api falharia o teste.
+    it("recusa id inválido sem chamar a api", async () => {
+      expect(await executar("../autenticacao/usuario")).toHaveProperty("erro");
     });
   });
 });

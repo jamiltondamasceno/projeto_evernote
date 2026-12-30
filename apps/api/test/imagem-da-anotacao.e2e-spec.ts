@@ -92,7 +92,7 @@ describe("criar anotação e abrir a imagem (e2e)", () => {
       expect(res.headers["cache-control"]).toBe("private, no-store");
       expect(res.headers["x-content-type-options"]).toBe("nosniff");
       expect(res.body).toEqual(conteudo);
-      expect((await listar(token).expect(200)).body.anotacoes).toMatchObject([{ id: body.id, temImagem: true }]);
+      expect((await listar(token).expect(200)).body.anotacoes).toMatchObject([{ id: body.id, versaoImagem: imagem?.slice(0, 8) }]);
     });
 
     it("aceita imagem com exatamente 5 MB e recusa com um byte a mais", async () => {
@@ -153,7 +153,7 @@ describe("criar anotação e abrir a imagem (e2e)", () => {
     it.each([
       ["duas imagens", (r: request.Test) => r.attach("imagem", PNG, "a.png").attach("imagem", PNG, "b.png")],
       ["arquivo em outro campo", (r: request.Test) => r.attach("titulo", PNG, "a.png")],
-      ["campos demais", (r: request.Test) => r.field({ a: "1", b: "2", c: "3" })],
+      ["campos demais", (r: request.Test) => r.field({ a: "1", b: "2", c: "3", d: "4" })],
       ["campo de texto enorme", (r: request.Test) => r.field("descricao", "a".repeat(70_000))],
     ])("recusa %s com o envelope padrão, sem guardar nada", async (_caso, montar) => {
       const { usuario, token } = await criarSessao(app);

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { consultaAnotacoesSchema, dadosAnotacaoSchema } from "./anotacoes.js";
+import { alteracaoAnotacaoSchema, consultaAnotacoesSchema, dadosAnotacaoSchema } from "./anotacoes.js";
 
 describe("consultaAnotacoesSchema", () => {
   it.each([{}, { busca: "", pagina: "" }])("usa a primeira página, sem busca, para %j", (entrada) => {
@@ -75,6 +75,37 @@ describe("dadosAnotacaoSchema", () => {
     const erros = dadosAnotacaoSchema
       .safeParse({ titulo: "Compras", ...campo })
       .error?.issues.map((i) => [i.path.join("."), i.message]);
+    expect(erros).toEqual([[path, mensagem]]);
+  });
+});
+
+describe("alteracaoAnotacaoSchema", () => {
+  it("não preenche o que não veio", () => {
+    expect(alteracaoAnotacaoSchema.parse({})).toEqual({});
+    expect(alteracaoAnotacaoSchema.parse({ titulo: " a " })).toEqual({ titulo: "a" });
+  });
+
+  it.each([
+    [true, true],
+    ["true", true],
+    [false, false],
+    ["false", false],
+  ])("aceita %j em JSON ou em formulário", (valor, esperado) => {
+    expect(alteracaoAnotacaoSchema.parse({ concluida: valor, removerImagem: valor })).toEqual({
+      concluida: esperado,
+      removerImagem: esperado,
+    });
+  });
+
+  it.each([
+    [undefined, "", "Informe ao menos um campo para alterar"],
+    [[], "", "Informe ao menos um campo para alterar"],
+    [{ titulo: "a", dono: "x" }, "", "Campo desconhecido: dono"],
+    [{ titulo: "" }, "titulo", "Informe o título"],
+    [{ concluida: null }, "concluida", "Informe true ou false"],
+    [{ removerImagem: "sim" }, "removerImagem", "Informe true ou false"],
+  ])("recusa %j com mensagem em português", (entrada, path, mensagem) => {
+    const erros = alteracaoAnotacaoSchema.safeParse(entrada).error?.issues.map((i) => [i.path.join("."), i.message]);
     expect(erros).toEqual([[path, mensagem]]);
   });
 });

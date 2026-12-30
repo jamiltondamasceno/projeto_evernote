@@ -98,3 +98,9 @@ test("falha ao carregar mais mantém a lista e deixa tentar de novo", async ({ p
   await page.getByRole("button", { name: "Carregar mais" }).click();
   await expect(cards).toHaveCount(25);
 });
+
+test("com a api fora do ar, a tela da anotação mostra o erro, e não a página 404", async ({ page }) => {
+  await page.goto("/anotacoes/00000000-0000-7000-8000-000000000001");
+  await expect(page.getByRole("main").getByRole("alert")).toContainText("Não foi possível carregar a anotação");
+  await expect(page.getByRole("heading", { name: "Anotação não encontrada" })).toHaveCount(0);
+});

@@ -1,7 +1,14 @@
 import "server-only";
 
-import { type ConsultaAnotacoes, type ListaAnotacoes, listaAnotacoesSchema } from "@app/shared";
-import { redirect } from "next/navigation";
+import {
+  type Anotacao,
+  anotacaoSchema,
+  type ConsultaAnotacoes,
+  idAnotacaoSchema,
+  type ListaAnotacoes,
+  listaAnotacoesSchema,
+} from "@app/shared";
+import { notFound, redirect } from "next/navigation";
 
 import { ApiRequestError } from "@/lib/api/client";
 import { apiFetchComSessao } from "@/lib/auth/sessao";
@@ -13,6 +20,21 @@ export async function buscarAnotacoes({ busca, pagina }: ConsultaAnotacoes): Pro
     return await apiFetchComSessao(`/anotacoes?${parametros}`, listaAnotacoesSchema);
   } catch (error) {
     if (error instanceof ApiRequestError && error.status === 401) redirect("/entrar");
+    throw error;
+  }
+}
+
+/**
+ * Uma anotação da pessoa logada. Inexistente, excluída, de outra pessoa ou com id inválido:
+ * mostra sempre a mesma página 404.
+ */
+export async function buscarAnotacao(id: string): Promise<Anotacao> {
+  if (!idAnotacaoSchema.safeParse({ id }).success) notFound();
+  try {
+    return await apiFetchComSessao(`/anotacoes/${id}`, anotacaoSchema);
+  } catch (error) {
+    if (error instanceof ApiRequestError && error.status === 401) redirect("/entrar");
+    if (error instanceof ApiRequestError && error.status === 404) notFound();
     throw error;
   }
 }

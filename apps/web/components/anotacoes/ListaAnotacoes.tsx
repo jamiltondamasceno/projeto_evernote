@@ -2,11 +2,14 @@
 
 import { type AnotacaoResumida, ANOTACOES_POR_PAGINA, type ListaAnotacoes as Lista, PAGINA_MAXIMA } from "@app/shared";
 import { unstable_rethrow } from "next/navigation";
-import { useState, useTransition } from "react";
+import { startTransition, useRef, useState, useTransition } from "react";
 
 import { ESTILO_BOTAO } from "@/components/estilo-botao";
 import { BotaoLink } from "@/components/inicial/BotaoLink";
-import { carregarMaisAnotacoes } from "@/lib/anotacoes/acoes";
+import { type Aviso, AvisoFlutuante } from "@/components/painel/AvisoFlutuante";
+import { carregarMaisAnotacoes, definirConclusao } from "@/lib/anotacoes/acoes";
+import { avisoDaConclusao } from "@/lib/anotacoes/aviso-conclusao";
+import { ERRO_AO_CONCLUIR } from "@/lib/anotacoes/estado-formulario";
 import { cn } from "@/lib/utils";
 
 import { AvisoPainel } from "./AvisoPainel";
@@ -36,6 +39,9 @@ const focar = (elemento: HTMLElement | null) => elemento?.focus({ preventScroll:
 export function ListaAnotacoes({ primeiraPagina, busca }: { primeiraPagina: Lista; busca: string }) {
   const [estado, setEstado] = useState(() => estadoInicial(primeiraPagina));
   const [isCarregando, iniciar] = useTransition();
+  const [aviso, setAviso] = useState<Aviso>();
+  /** Anotações com a conclusão sendo salva: ignoram novos cliques até a resposta. */
+  const salvando = useRef(new Set<string>());
 
   // O servidor mandou uma lista mais nova (outra busca, volta ao painel): recomeça por ela.
   if (estado.primeiraPagina !== primeiraPagina) setEstado(estadoInicial(primeiraPagina));
@@ -68,6 +74,32 @@ export function ListaAnotacoes({ primeiraPagina, busca }: { primeiraPagina: List
     });
   };
 
+  // Muda só o card, sem reler a lista: as páginas já carregadas e a rolagem ficam como estão.
+  const concluir = (id: string, concluida: boolean) => {
+    if (salvando.current.has(id)) return;
+    salvando.current.add(id);
+    const marcar = (valor: boolean) =>
+      setEstado((atual) => ({
+        ...atual,
+        anotacoes: atual.anotacoes.map((anotacao) =>
+          anotacao.id === id ? { ...anotacao, concluida: valor } : anotacao,
+        ),
+      }));
+    setAviso(undefined);
+    marcar(concluida);
+    startTransition(async () => {
+      const { erro } = await definirConclusao(id, concluida)
+        .catch((error: unknown) => {
+          unstable_rethrow(error); // sessão encerrada: o Next leva a /entrar
+          return { erro: ERRO_AO_CONCLUIR };
+        })
+        .finally(() => salvando.current.delete(id));
+      // Marca de novo também no sucesso: a lista pode ter sido relida antes de a mudança ser salva.
+      marcar(erro ? !concluida : concluida);
+      setAviso(avisoDaConclusao(concluida, erro));
+    });
+  };
+
   return (
     <>
       <p role="status" className="mt-6 text-sm text-foreground/75">
@@ -83,7 +115,7 @@ export function ListaAnotacoes({ primeiraPagina, busca }: { primeiraPagina: List
               ref={anotacao.id === idPrimeiraNova ? focar : undefined}
               className="min-w-0 rounded-xl outline-offset-2 focus-visible:outline-2 focus-visible:outline-foreground"
             >
-              <CartaoAnotacao {...anotacao} />
+              <CartaoAnotacao anotacao={anotacao} aoConcluir={(concluida) => concluir(anotacao.id, concluida)} />
             </li>
           ))}
         </ul>
@@ -102,6 +134,7 @@ export function ListaAnotacoes({ primeiraPagina, busca }: { primeiraPagina: List
           </button>
         </div>
       )}
+      <AvisoFlutuante aviso={aviso} aoFechar={setAviso} />
     </>
   );
 }

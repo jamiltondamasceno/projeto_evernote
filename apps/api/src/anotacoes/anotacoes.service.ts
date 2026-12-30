@@ -1,5 +1,7 @@
 import { Prisma } from "@app/database";
 import {
+  type AlteracaoAnotacao,
+  type Anotacao,
   ANOTACOES_POR_PAGINA,
   type ConsultaAnotacoes,
   type DadosAnotacao,
@@ -9,9 +11,39 @@ import {
 import { Injectable } from "@nestjs/common";
 
 import { PrismaService } from "../prisma/prisma.service.js";
-import { ImagemNaoEncontradaError } from "./anotacoes.errors.js";
+import {
+  AnotacaoNaoEncontradaError,
+  ImagemNaoEncontradaError,
+  NadaAAlterarError,
+  TrocaERemocaoDeImagemError,
+} from "./anotacoes.errors.js";
 import { type ArquivoImagem, ImagensService } from "./imagens.service.js";
 import { escaparCuringas, resumir } from "./texto.js";
+
+const CAMPOS_ANOTACAO = {
+  id: true,
+  titulo: true,
+  descricao: true,
+  concluida: true,
+  imagem: true,
+  criadoEm: true,
+  atualizadoEm: true,
+} satisfies Prisma.AnotacaoSelect;
+
+type LinhaAnotacao = Prisma.AnotacaoGetPayload<{ select: typeof CAMPOS_ANOTACAO }>;
+
+/** Filtro de toda leitura e escrita de uma anotação: só a da própria pessoa e não excluída. */
+const daPessoa = (usuarioId: string, id: string) => ({ id, usuarioId, deletadoEm: null }) satisfies Prisma.AnotacaoWhereInput;
+
+/** O nome do arquivo é aleatório e muda a cada envio: o começo dele basta para diferenciar. */
+const versaoDaImagem = (imagem: string | null) => imagem && imagem.slice(0, 8);
+
+const paraResposta = ({ imagem, criadoEm, atualizadoEm, ...anotacao }: LinhaAnotacao): Anotacao => ({
+  ...anotacao,
+  versaoImagem: versaoDaImagem(imagem),
+  criadoEm: criadoEm.toISOString(),
+  atualizadoEm: atualizadoEm.toISOString(),
+});
 
 @Injectable()
 export class AnotacoesService {
@@ -34,10 +66,80 @@ export class AnotacoesService {
     }
   }
 
+  async obter(usuarioId: string, id: string): Promise<Anotacao> {
+    return paraResposta(await this.buscar(usuarioId, id));
+  }
+
+  /** Altera só o que foi informado. `imagem` é o conteúdo do arquivo novo, ainda não conferido. */
+  async alterar(
+    usuarioId: string,
+    id: string,
+    { removerImagem = false, ...dados }: AlteracaoAnotacao,
+    imagem?: Buffer,
+  ): Promise<Anotacao> {
+    if (imagem && removerImagem) throw new TrocaERemocaoDeImagemError();
+    if (imagem || removerImagem) return this.alterarComImagem(usuarioId, id, dados, imagem);
+    if (Object.keys(dados).length === 0) throw new NadaAAlterarError();
+
+    const alterada = await this.gravar(daPessoa(usuarioId, id), dados);
+    if (!alterada) throw new AnotacaoNaoEncontradaError();
+    return paraResposta(alterada);
+  }
+
+  /** Soft delete. O arquivo da imagem fica, porque a anotação continua no banco. */
+  async excluir(usuarioId: string, id: string): Promise<void> {
+    const { count } = await this.prisma.anotacao.updateMany({
+      where: daPessoa(usuarioId, id),
+      data: { deletadoEm: new Date() },
+    });
+    if (count === 0) throw new AnotacaoNaoEncontradaError();
+  }
+
+  /** Troca a imagem ou, sem `conteudo`, remove. O arquivo antigo só é apagado depois de gravar no banco. */
+  private async alterarComImagem(
+    usuarioId: string,
+    id: string,
+    dados: Prisma.AnotacaoUpdateManyMutationInput,
+    conteudo?: Buffer,
+  ): Promise<Anotacao> {
+    let { imagem: antiga } = await this.buscar(usuarioId, id);
+    const nova = conteudo ? await this.imagens.salvar(conteudo) : null;
+
+    let alterada: LinhaAnotacao | undefined;
+    try {
+      // Só grava se a imagem ainda for a que foi lida: em trocas simultâneas, cada arquivo
+      // substituído é apagado uma única vez, por quem o substituiu. Se outro pedido trocou
+      // antes, lê de novo; se a anotação foi excluída, a leitura responde 404.
+      while (!(alterada = await this.gravar({ ...daPessoa(usuarioId, id), imagem: antiga }, { ...dados, imagem: nova }))) {
+        ({ imagem: antiga } = await this.buscar(usuarioId, id));
+      }
+    } catch (error) {
+      if (nova) await this.imagens.apagar(nova);
+      throw error;
+    }
+    if (antiga) await this.imagens.apagar(antiga);
+    return paraResposta(alterada);
+  }
+
+  private async buscar(usuarioId: string, id: string): Promise<LinhaAnotacao> {
+    const anotacao = await this.prisma.anotacao.findFirst({ where: daPessoa(usuarioId, id), select: CAMPOS_ANOTACAO });
+    if (!anotacao) throw new AnotacaoNaoEncontradaError();
+    return anotacao;
+  }
+
+  /** O filtro vai no próprio UPDATE: nada muda entre conferir o dono e gravar. */
+  private async gravar(
+    where: Prisma.AnotacaoWhereInput,
+    data: Prisma.AnotacaoUpdateManyMutationInput,
+  ): Promise<LinhaAnotacao | undefined> {
+    const [anotacao] = await this.prisma.anotacao.updateManyAndReturn({ where, data, select: CAMPOS_ANOTACAO });
+    return anotacao;
+  }
+
   /** Imagem de uma anotação da própria pessoa. Os outros casos são todos "não encontrada". */
   async abrirImagem(usuarioId: string, id: string): Promise<ArquivoImagem> {
     const anotacao = await this.prisma.anotacao.findFirst({
-      where: { id, usuarioId, deletadoEm: null },
+      where: daPessoa(usuarioId, id),
       select: { imagem: true },
     });
     const arquivo = anotacao?.imagem && (await this.imagens.abrir(anotacao.imagem));
@@ -72,7 +174,7 @@ export class AnotacoesService {
     return {
       anotacoes: anotacoes.map(({ descricao, imagem, criadoEm, ...anotacao }) => ({
         ...anotacao,
-        temImagem: imagem !== null,
+        versaoImagem: versaoDaImagem(imagem),
         resumo: resumir(descricao),
         criadoEm: criadoEm.toISOString(),
       })),

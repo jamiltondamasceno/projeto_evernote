@@ -1,10 +1,11 @@
 "use client";
 
 import { TIPOS_IMAGEM } from "@app/shared";
-import { Trash2 } from "lucide-react";
+import { Trash2, Undo2 } from "lucide-react";
 import Image from "next/image";
 import { useEffect, useId, useRef, useState } from "react";
 
+import { ESTILO_BOTAO_SECUNDARIO } from "@/components/estilo-botao";
 import { ESTILO_CAMPO } from "@/components/estilo-campo";
 import type { EstadoAnotacao } from "@/lib/anotacoes/estado-formulario";
 import { validarImagem } from "@/lib/anotacoes/validar-imagem";
@@ -17,11 +18,21 @@ type Escolha = {
   erro?: string;
 };
 
-/** Escolha da imagem, com prévia. O arquivo fica no próprio campo, que o formulário envia. */
-export function CampoImagem({ erros }: { erros?: EstadoAnotacao["erros"] }) {
+type CampoImagemProps = {
+  erros?: EstadoAnotacao["erros"];
+  /** Endereço da imagem já salva, na edição. */
+  imagemAtual?: string;
+};
+
+/**
+ * Escolha da imagem, com prévia. O arquivo fica no próprio campo, que o formulário envia. Na
+ * edição, `removerImagem` só vai junto quando a pessoa remove a imagem salva sem pôr outra.
+ */
+export function CampoImagem({ erros, imagemAtual }: CampoImagemProps) {
   const id = useId();
   const campo = useRef<HTMLInputElement>(null);
   const [escolha, setEscolha] = useState<Escolha>();
+  const [isAtualRemovida, setIsAtualRemovida] = useState(false);
   // Erros de um envio valem para a imagem enviada: trocar ou remover a imagem os encerra.
   const [errosEncerrados, setErrosEncerrados] = useState<EstadoAnotacao["erros"]>();
   const erro = escolha?.erro ?? (erros === errosEncerrados ? undefined : erros?.imagem);
@@ -34,6 +45,7 @@ export function CampoImagem({ erros }: { erros?: EstadoAnotacao["erros"] }) {
   const aoEscolher = (arquivo: File | undefined) => {
     setErrosEncerrados(erros);
     if (!arquivo) return setEscolha(undefined);
+    setIsAtualRemovida(false);
     const erroDoArquivo = validarImagem(arquivo);
     setEscolha({
       nome: arquivo.name,
@@ -42,12 +54,18 @@ export function CampoImagem({ erros }: { erros?: EstadoAnotacao["erros"] }) {
     });
   };
 
-  const remover = () => {
+  const descartarEscolha = () => {
     if (!campo.current) return;
     campo.current.value = "";
     aoEscolher(undefined);
     campo.current.focus();
   };
+
+  // O que a pessoa vê abaixo do campo: a escolha nova tem prioridade sobre a imagem salva.
+  const imagemSalva = !escolha && !isAtualRemovida ? imagemAtual : undefined;
+  const visivel = previa
+    ? { src: previa, alt: `Prévia de ${escolha?.nome}` }
+    : imagemSalva && { src: imagemSalva, alt: "Imagem atual" };
 
   return (
     <div>
@@ -76,12 +94,20 @@ export function CampoImagem({ erros }: { erros?: EstadoAnotacao["erros"] }) {
           {erro}
         </p>
       )}
-      {escolha && (
+      {isAtualRemovida && (
+        <>
+          <input type="hidden" name="removerImagem" value="true" />
+          <p role="status" className="mt-3 text-sm">
+            A imagem atual será removida ao salvar.
+          </p>
+        </>
+      )}
+      {(escolha || imagemAtual) && (
         <div className="mt-3 flex flex-col items-start gap-3">
-          {previa && (
+          {visivel && (
             <Image
-              src={previa}
-              alt={`Prévia de ${escolha.nome}`}
+              src={visivel.src}
+              alt={visivel.alt}
               width={640}
               height={480}
               unoptimized
@@ -90,11 +116,20 @@ export function CampoImagem({ erros }: { erros?: EstadoAnotacao["erros"] }) {
           )}
           <button
             type="button"
-            onClick={remover}
-            className="inline-flex items-center gap-2 rounded-md border border-foreground/50 px-3 py-2 text-sm font-semibold hover:bg-foreground/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground"
+            onClick={escolha ? descartarEscolha : () => setIsAtualRemovida(!isAtualRemovida)}
+            className={cn(ESTILO_BOTAO_SECUNDARIO, "px-3 py-2")}
           >
-            <Trash2 aria-hidden className="size-4" />
-            Remover imagem
+            {imagemAtual && (escolha || isAtualRemovida) ? (
+              <>
+                <Undo2 aria-hidden className="size-4" />
+                Manter a imagem atual
+              </>
+            ) : (
+              <>
+                <Trash2 aria-hidden className="size-4" />
+                Remover imagem
+              </>
+            )}
           </button>
         </div>
       )}
