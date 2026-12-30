@@ -1,0 +1,27 @@
+{
+  "name": "__PROJECT_NAME__",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@__PNPM__",
+  "engines": {
+    "node": ">=__NODE_MAJOR__"
+  },
+  "scripts": {
+    "dev": "turbo run dev",
+    "build": "turbo run build",
+    "lint": "turbo run lint",
+    "typecheck": "turbo run typecheck",
+    "test": "turbo run test",
+    "test:e2e": "turbo run test:e2e",
+    "db:generate": "turbo run db:generate",
+    "db:migrate": "pnpm --filter @app/database db:migrate",
+    "db:deploy": "pnpm --filter @app/database db:deploy",
+    "db:deploy:test": "pnpm --filter @app/database db:deploy:test",
+    "db:seed": "pnpm --filter @app/database db:seed",
+    "security:audit": "pnpm audit"
+  },
+  "devDependencies": {
+    "turbo": "__TURBO__"
+  }
+}

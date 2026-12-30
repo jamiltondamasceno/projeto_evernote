@@ -1,0 +1,44 @@
+{
+  "name": "@app/api",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "nest build",
+    "dev": "nest start --watch",
+    "start": "node dist/main.js",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint .",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:e2e": "vitest run --config vitest.config.e2e.ts"
+  },
+  "dependencies": {
+    "@app/database": "workspace:*",
+    "@app/shared": "workspace:*",
+    "@nestjs/common": "__NEST__",
+    "@nestjs/config": "__NEST_CONFIG__",
+    "@nestjs/core": "__NEST__",
+    "@nestjs/platform-express": "__NEST__",
+    "@nestjs/throttler": "__NEST_THROTTLER__",
+    "helmet": "__HELMET__",
+    "reflect-metadata": "__REFLECT_METADATA__",
+    "rxjs": "__RXJS__",
+    "zod": "__ZOD__"
+  },
+  "devDependencies": {
+    "@app/eslint-config": "workspace:*",
+    "@app/typescript-config": "workspace:*",
+    "@nestjs/cli": "__NEST_CLI__",
+    "@nestjs/schematics": "__NEST_SCHEMATICS__",
+    "@nestjs/testing": "__NEST__",
+    "@types/express": "__TYPES_EXPRESS__",
+    "@types/node": "__TYPES_NODE__",
+    "@types/supertest": "__TYPES_SUPERTEST__",
+    "eslint": "__ESLINT__",
+    "supertest": "__SUPERTEST__",
+    "typescript": "__TYPESCRIPT__",
+    "vite": "__VITE__",
+    "vitest": "__VITEST__"
+  }
+}

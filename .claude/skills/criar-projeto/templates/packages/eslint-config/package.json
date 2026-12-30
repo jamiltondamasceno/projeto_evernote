@@ -1,0 +1,19 @@
+{
+  "name": "@app/eslint-config",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./node": "./node.js",
+    "./next": "./next.js"
+  },
+  "dependencies": {
+    "@eslint/js": "__ESLINT_JS__",
+    "eslint-config-next": "__NEXT__",
+    "globals": "__GLOBALS__",
+    "typescript-eslint": "__TS_ESLINT__"
+  },
+  "peerDependencies": {
+    "eslint": "__ESLINT__"
+  }
+}

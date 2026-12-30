@@ -1,0 +1,51 @@
+{
+  "name": "@app/web",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "typecheck": "next typegen && tsc --noEmit",
+    "lint": "eslint .",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:e2e": "playwright test"
+  },
+  "dependencies": {
+    "@app/shared": "workspace:*",
+    "@base-ui/react": "__BASE_UI__",
+    "class-variance-authority": "__CVA__",
+    "cn": "__CN__",
+    "lucide-react": "__LUCIDE__",
+    "next": "__NEXT__",
+    "react": "__REACT__",
+    "react-dom": "__REACT__",
+    "server-only": "__SERVER_ONLY__",
+    "shadcn": "__SHADCN__",
+    "tw-animate-css": "__TW_ANIMATE__",
+    "zod": "__ZOD__"
+  },
+  "devDependencies": {
+    "@app/eslint-config": "workspace:*",
+    "@app/typescript-config": "workspace:*",
+    "@playwright/test": "__PLAYWRIGHT__",
+    "@tailwindcss/turbopack": "__TAILWIND__",
+    "@testing-library/dom": "__TL_DOM__",
+    "@testing-library/jest-dom": "__TL_JEST_DOM__",
+    "@testing-library/react": "__TL_REACT__",
+    "@testing-library/user-event": "__TL_USER_EVENT__",
+    "@types/node": "__TYPES_NODE__",
+    "@types/react": "__TYPES_REACT__",
+    "@types/react-dom": "__TYPES_REACT__",
+    "@vitejs/plugin-react": "__VITE_REACT__",
+    "eslint": "__ESLINT__",
+    "jsdom": "__JSDOM__",
+    "msw": "__MSW__",
+    "tailwindcss": "__TAILWIND__",
+    "typescript": "__TYPESCRIPT__",
+    "vite": "__VITE__",
+    "vitest": "__VITEST__"
+  }
+}

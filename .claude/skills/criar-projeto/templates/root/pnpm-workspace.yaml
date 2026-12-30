@@ -1,0 +1,35 @@
+packages:
+  - "apps/*"
+  - "packages/*"
+
+# Só instala versões publicadas há pelo menos 7 dias (em minutos). Para uma
+# correção de segurança urgente, libere o pacote em minimumReleaseAgeExclude.
+minimumReleaseAge: 10080
+
+# `pnpm security:audit` falha a partir de severidade alta.
+audit:
+  level: high
+  ignore:
+    # Zod 3 usado só pela ferramenta shadcn; a correção exige outra versão principal.
+    - GHSA-mrhx-c7xc-m3w5
+
+# pnpm só executa scripts de instalação dos pacotes listados como true.
+# Pacote novo com script de instalação: revise o que ele faz antes de liberar.
+allowBuilds:
+  "@prisma/engines": true
+  prisma: true
+  esbuild: true
+  unrs-resolver: false
+  msw: false
+
+# Correções de segurança em dependências indiretas (vistas com `pnpm audit` em 2026-12-11).
+# Remova cada linha quando o pacote que a puxa já trouxer a versão corrigida.
+overrides:
+  "cross-spawn@>=7.0.0 <7.1.1": "^7.1.1"
+  "deepmerge-ts@<8.0.0": "^8.0.0"
+  "effect@<=3.22.0": "^3.22.1"
+  "es-toolkit@>=1.26.0 <1.53.1": "^1.53.1"
+  "minimatch@>=7.0.0 <=11.0.7": "^11.0.8"
+  "multer@>=2.0.0 <2.5.0": "^2.5.0"
+  "mysql2@<=3.23.0": "^3.23.1"
+  "zod@>=4.0.0 <4.6.6": "^4.6.6"
