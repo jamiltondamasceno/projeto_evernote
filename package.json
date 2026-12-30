@@ -1,0 +1,27 @@
+{
+  "name": "projeto-evernote",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@12.11.2",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "dev": "turbo run dev",
+    "build": "turbo run build",
+    "lint": "turbo run lint",
+    "typecheck": "turbo run typecheck",
+    "test": "turbo run test",
+    "test:e2e": "turbo run test:e2e",
+    "db:generate": "turbo run db:generate",
+    "db:migrate": "pnpm --filter @app/database db:migrate",
+    "db:deploy": "pnpm --filter @app/database db:deploy",
+    "db:deploy:test": "pnpm --filter @app/database db:deploy:test",
+    "db:seed": "pnpm --filter @app/database db:seed",
+    "security:audit": "pnpm audit"
+  },
+  "devDependencies": {
+    "turbo": "2.11.7"
+  }
+}

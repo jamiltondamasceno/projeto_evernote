@@ -1,0 +1,12 @@
+// Schema do banco. Os models de negócio entram junto com cada recurso
+// (docs/specs/), sempre com a migration correspondente.
+
+generator client {
+  provider     = "prisma-client"
+  output       = "../generated/prisma"
+  moduleFormat = "esm"
+}
+
+datasource db {
+  provider = "postgresql"
+}
