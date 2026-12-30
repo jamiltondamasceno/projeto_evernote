@@ -8,6 +8,7 @@ import { CarregandoAnotacoes } from "@/components/anotacoes/CarregandoAnotacoes"
 import { LimiteErro } from "@/components/anotacoes/LimiteErro";
 import { ListaAnotacoes } from "@/components/anotacoes/ListaAnotacoes";
 import { BotaoLink } from "@/components/inicial/BotaoLink";
+import { AvisoResultado } from "@/components/painel/AvisoResultado";
 import { MolduraPainel } from "@/components/painel/MolduraPainel";
 import { buscarAnotacoes } from "@/lib/anotacoes/consultas";
 import { exigirUsuario } from "@/lib/auth/sessao";
@@ -21,6 +22,7 @@ export default function AnotacoesPage({ searchParams }: PageProps<"/anotacoes">)
   return (
     <MolduraPainel>
       <div className="mx-auto w-full max-w-6xl">
+        <AvisoResultado />
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <h1 className="text-3xl font-semibold tracking-tighter sm:text-4xl">Anotações</h1>
           <Suspense fallback={<BuscaForm />}>

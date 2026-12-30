@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import type { z } from "zod";
 
 import { ApiRequestError, apiFetch } from "@/lib/api/client";
+import { errosPorCampo } from "@/lib/erros-por-campo";
 
 import type { CampoConta, EstadoFormulario } from "./estado-formulario";
 import { encerrarSessao, iniciarSessao, obterIpCliente } from "./sessao";
@@ -30,8 +31,7 @@ async function autenticar(rota: string, schema: z.ZodType, formData: FormData): 
 
   const dados = schema.safeParse(Object.fromEntries(formData));
   if (!dados.success) {
-    const erros = dados.error.issues.map((i) => ({ path: i.path.join("."), message: i.message }));
-    return { valores, erros: errosPorCampo(erros) };
+    return { valores, erros: errosPorCampo(dados.error.issues) };
   }
 
   try {
@@ -50,11 +50,6 @@ async function autenticar(rota: string, schema: z.ZodType, formData: FormData): 
 function textoDe(formData: FormData, campo: CampoConta): string | undefined {
   const valor = formData.get(campo);
   return typeof valor === "string" ? valor : undefined;
-}
-
-/** Fica só a primeira mensagem de cada campo. */
-function errosPorCampo(detalhes: { path: string; message: string }[]): EstadoFormulario["erros"] {
-  return Object.fromEntries(detalhes.toReversed().map((d) => [d.path, d.message]));
 }
 
 function estadoDoErro(error: unknown): EstadoFormulario {

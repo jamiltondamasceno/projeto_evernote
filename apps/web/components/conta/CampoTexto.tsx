@@ -1,5 +1,7 @@
 import { useId } from "react";
 
+import { ESTILO_CAMPO } from "@/components/estilo-campo";
+
 type CampoTextoProps = React.ComponentProps<"input"> & {
   name: string;
   rotulo: string;
@@ -21,7 +23,7 @@ export function CampoTexto({ rotulo, erro, name, ...props }: CampoTextoProps) {
         name={name}
         aria-invalid={erro ? true : undefined}
         aria-describedby={erro ? idErro : undefined}
-        className="mt-1.5 w-full rounded-md border border-foreground/50 bg-background px-3 py-2.5 text-base outline-offset-2 focus-visible:outline-2 focus-visible:outline-foreground aria-invalid:border-destructive"
+        className={ESTILO_CAMPO}
         {...props}
       />
       {erro && (

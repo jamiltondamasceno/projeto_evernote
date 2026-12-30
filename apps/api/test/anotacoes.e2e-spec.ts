@@ -47,12 +47,20 @@ describe("GET /anotacoes (e2e)", () => {
       titulo: "Compras",
       descricao: "x".repeat(5_000),
       concluida: true,
+      imagem: "nome-interno.png",
       criadoEm: new Date("2026-05-10T12:00:00Z"),
     });
 
     await listar(token).expect(200, {
       anotacoes: [
-        { id, titulo: "Compras", concluida: true, resumo: "x".repeat(300), criadoEm: "2026-05-10T12:00:00.000Z" },
+        {
+          id,
+          titulo: "Compras",
+          concluida: true,
+          temImagem: true,
+          resumo: "x".repeat(300),
+          criadoEm: "2026-05-10T12:00:00.000Z",
+        },
       ],
       total: 1,
     });

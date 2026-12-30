@@ -18,6 +18,7 @@ const criar = (de: number, ate: number): AnotacaoResumida[] =>
     titulo: `Nota ${de + i}`,
     resumo: "",
     concluida: false,
+    temImagem: false,
     criadoEm: "2026-01-01T12:00:00.000Z",
   }));
 /** Resposta que só chega quando o teste chamar `resolve`. */
@@ -41,6 +42,17 @@ describe("ListaAnotacoes", () => {
     expect(concluida).toHaveTextContent("Nota 1Começo do texto01/01/2026Concluída");
     expect(aberta).not.toHaveTextContent("Concluída");
     expect(screen.queryByRole("button", { name: "Carregar mais" })).not.toBeInTheDocument();
+  });
+
+  it("mostra a miniatura só em quem tem imagem, sem passar pelo otimizador", () => {
+    const [primeira, segunda] = criar(1, 2) as [AnotacaoResumida, AnotacaoResumida];
+    render(
+      <ListaAnotacoes busca="" primeiraPagina={{ anotacoes: [{ ...primeira, temImagem: true }, segunda], total: 2 }} />,
+    );
+    const miniaturas = screen.getAllByRole("img");
+    expect(miniaturas).toHaveLength(1);
+    expect(miniaturas[0]).toHaveAttribute("src", "/anotacoes/1/imagem");
+    expect(miniaturas[0]).not.toHaveAttribute("srcset");
   });
 
   it("mostra o total de resultados, e não só os carregados", () => {

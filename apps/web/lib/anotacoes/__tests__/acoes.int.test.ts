@@ -5,12 +5,13 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { API_URL } from "@/mocks/api-url";
 import { server } from "@/mocks/server";
 
-import { carregarMaisAnotacoes } from "../acoes";
+import { carregarMaisAnotacoes, criarAnotacao } from "../acoes";
 
 // Só o que o Next fornece por requisição é simulado; a api é simulada pelo MSW.
+const definirCookie = vi.hoisted(() => vi.fn());
 vi.mock("next/headers", () => ({
   headers: async () => new Headers(),
-  cookies: async () => ({ get: () => ({ value: "token-valido" }), has: () => true }),
+  cookies: async () => ({ get: () => ({ value: "token-valido" }), has: () => true, set: definirCookie }),
 }));
 
 const criarAnotacoes = (quantidade: number): AnotacaoResumida[] =>
@@ -19,6 +20,7 @@ const criarAnotacoes = (quantidade: number): AnotacaoResumida[] =>
     titulo: `Nota ${i + 1}`,
     resumo: "",
     concluida: false,
+    temImagem: false,
     criadoEm: "2026-01-01T12:00:00.000Z",
   }));
 
@@ -42,6 +44,7 @@ const responderErro = (status: number) =>
 
 beforeEach(() => {
   consultas = [];
+  definirCookie.mockReset();
   vi.spyOn(console, "error").mockImplementation(() => undefined);
 });
 
@@ -94,6 +97,81 @@ describe("carregarMaisAnotacoes", () => {
     responderErro(401);
     await expect(carregarMaisAnotacoes({ busca: "", pagina: 2 }, 45)).rejects.toMatchObject({
       digest: expect.stringContaining("/entrar"),
+    });
+  });
+});
+
+describe("criarAnotacao", () => {
+  const formulario = (campos: Record<string, string | File>) => {
+    const formData = new FormData();
+    for (const [nome, valor] of Object.entries(campos)) formData.set(nome, valor);
+    return formData;
+  };
+  const imagem = new File(["conteudo"], "férias na praia.png", { type: "image/png" });
+  const responder = (status: number, corpo: object) =>
+    server.use(http.post(`${API_URL}/anotacoes`, () => HttpResponse.json(corpo, { status })));
+
+  it("envia os campos validados com a sessão, deixa o aviso e volta ao painel", async () => {
+    let recebido: FormData | undefined;
+    let autorizacao: string | null = null;
+    server.use(
+      http.post(`${API_URL}/anotacoes`, async ({ request }) => {
+        autorizacao = request.headers.get("authorization");
+        recebido = await request.formData();
+        return HttpResponse.json({ id: "00000000-0000-7000-8000-000000000001" }, { status: 201 });
+      }),
+    );
+
+    const envio = criarAnotacao(formulario({ titulo: " Compras ", descricao: "a\r\nb", concluida: "true", imagem }));
+
+    await expect(envio).rejects.toMatchObject({ digest: expect.stringMatching(/;\/anotacoes;/) });
+    expect(autorizacao).toBe("Bearer token-valido");
+    expect(recebido?.get("titulo")).toBe("Compras");
+    expect(recebido?.get("concluida")).toBe("true");
+    // O nome original do arquivo não sai do Next.
+    const enviada = recebido?.get("imagem") as File;
+    expect([enviada.name, await enviada.text()]).toEqual(["imagem", "conteudo"]);
+    expect(definirCookie).toHaveBeenCalledWith("aviso", "anotacao-criada", expect.anything());
+  });
+
+  it("não envia o arquivo vazio que o navegador manda quando não há escolha", async () => {
+    let campos: string[] = [];
+    server.use(
+      http.post(`${API_URL}/anotacoes`, async ({ request }) => {
+        campos = [...(await request.formData()).keys()];
+        return HttpResponse.json({ id: "00000000-0000-7000-8000-000000000001" }, { status: 201 });
+      }),
+    );
+    await expect(criarAnotacao(formulario({ titulo: "x", imagem: new File([], "") }))).rejects.toThrow();
+    expect(campos).toEqual(["titulo", "descricao", "concluida"]);
+  });
+
+  it("aponta o campo inválido sem chamar a api", async () => {
+    await expect(criarAnotacao(formulario({ titulo: " " }))).resolves.toEqual({ erros: { titulo: "Informe o título" } });
+  });
+
+  it.each([400, 413])("mostra no campo da imagem o erro %i da api", async (status) => {
+    const detalhe = { path: "imagem", message: "Envie uma imagem JPG, PNG ou WebP" };
+    responder(status, { statusCode: status, code: "X", message: "x", details: [detalhe] });
+    await expect(criarAnotacao(formulario({ titulo: "x", imagem }))).resolves.toEqual({
+      erros: { imagem: detalhe.message },
+    });
+    expect(definirCookie).not.toHaveBeenCalled();
+  });
+
+  it("com a sessão encerrada, avisa em vez de sair da tela e perder o texto", async () => {
+    responder(401, { statusCode: 401, code: "UNAUTHENTICATED", message: "x" });
+    const { mensagem } = await criarAnotacao(formulario({ titulo: "x" }));
+    expect(mensagem).toContain("Sua sessão terminou");
+  });
+
+  it.each([
+    ["500", { statusCode: 500, code: "INTERNAL_ERROR", message: "Erro interno" }],
+    ["400 sem campo conhecido", { statusCode: 400, code: "X", message: "x", details: [{ path: "", message: "técnica" }] }],
+  ])("mostra uma mensagem geral quando a api responde %s", async (_caso, corpo) => {
+    responder(corpo.statusCode, corpo);
+    await expect(criarAnotacao(formulario({ titulo: "x" }))).resolves.toEqual({
+      mensagem: "Não foi possível salvar agora. Tente de novo em instantes.",
     });
   });
 });
