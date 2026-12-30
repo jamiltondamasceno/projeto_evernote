@@ -8,6 +8,7 @@ describe("redact", () => {
     ["Authorization: Bearer abc.def-ghi", "abc.def-ghi"],
     ["falhou com eyJhbGciOi.eyJzdWIiOi.assinatura", "assinatura"],
     ['{"password":"minha senha"}', "minha senha"],
+    ["data: { senhaHash: '$argon2id$v=19$abc' }", "$argon2id"],
     ["usuário ana@exemplo.com não encontrado", "ana@exemplo.com"],
   ])("esconde o valor sensível em %s", (input, secret) => {
     expect(redact(input)).not.toContain(secret);

@@ -9,6 +9,7 @@
     "DATABASE_URL",
     "DATABASE_URL_TEST",
     "WEB_ORIGIN",
+    "JWT_SECRET",
     "API_URL",
     "TRUSTED_PROXY_HOPS",
     "PORT",
@@ -56,6 +57,29 @@
       ],
       "cache": false
     },
+    "@app/api#test": {
+      "dependsOn": [
+        "^build",
+        "@app/database#db:deploy:test"
+      ],
+      "cache": false
+    },
+    "@app/api#test:e2e": {
+      "dependsOn": [
+        "^build",
+        "@app/database#db:deploy:test"
+      ],
+      "cache": false
+    },
+    "@app/web#test:e2e": {
+      "dependsOn": [
+        "build",
+        "@app/api#build",
+        "@app/api#test:e2e",
+        "@app/database#db:deploy:test"
+      ],
+      "cache": false
+    },
     "dev": {
       "dependsOn": [
         "^build",
@@ -73,6 +97,9 @@
       "interactive": true
     },
     "db:deploy": {
+      "cache": false
+    },
+    "db:deploy:test": {
       "cache": false
     },
     "db:seed": {
