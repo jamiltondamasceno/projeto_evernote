@@ -3,6 +3,7 @@ import { ConfigModule } from "@nestjs/config";
 import { APP_FILTER, APP_GUARD } from "@nestjs/core";
 import { ThrottlerGuard, ThrottlerModule } from "@nestjs/throttler";
 
+import { AutenticacaoModule } from "./autenticacao/autenticacao.module.js";
 import { AccessGuard } from "./common/auth/access.guard.js";
 import { DomainExceptionFilter } from "./common/filters/domain-exception.filter.js";
 import { validateEnv } from "./config/env.js";
@@ -12,9 +13,13 @@ import { PrismaModule } from "./prisma/prisma.module.js";
 @Module({
   imports: [
     ConfigModule.forRoot({ isGlobal: true, validate: validateEnv }),
-    ThrottlerModule.forRoot([{ ttl: 60_000, limit: 100 }]),
+    ThrottlerModule.forRoot({
+      throttlers: [{ ttl: 60_000, limit: 100 }],
+      errorMessage: "Muitas tentativas. Aguarde alguns minutos e tente de novo.",
+    }),
     PrismaModule,
     HealthModule,
+    AutenticacaoModule,
   ],
   providers: [
     { provide: APP_GUARD, useClass: ThrottlerGuard },

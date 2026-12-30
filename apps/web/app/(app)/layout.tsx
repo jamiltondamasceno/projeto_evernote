@@ -1,5 +1,5 @@
-// Área logada. O recurso de conta e acesso acrescenta aqui a verificação de
-// sessão (verifySession) antes de renderizar qualquer página deste grupo.
+// Área logada. A sessão é verificada em cada página, com exigirUsuario() dentro
+// de <Suspense>: o layout não roda de novo a cada navegação e não protegeria nada.
 export default function AppLayout({ children }: { children: React.ReactNode }) {
-  return <div className="flex min-h-full flex-col">{children}</div>;
+  return <div className="flex flex-1 flex-col">{children}</div>;
 }

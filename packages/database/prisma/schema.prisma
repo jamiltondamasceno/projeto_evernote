@@ -10,3 +10,14 @@ generator client {
 datasource db {
   provider = "postgresql"
 }
+
+model Usuario {
+  id           String    @id @default(uuid(7)) @db.Uuid
+  nome         String
+  /// Sempre em minúsculas: a migration tem um CHECK que garante isso.
+  email        String    @unique
+  senhaHash    String
+  criadoEm     DateTime  @default(now()) @db.Timestamptz(3)
+  atualizadoEm DateTime  @updatedAt @db.Timestamptz(3)
+  deletadoEm   DateTime? @db.Timestamptz(3)
+}

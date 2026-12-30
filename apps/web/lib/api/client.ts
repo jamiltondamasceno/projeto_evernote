@@ -19,6 +19,8 @@ export class ApiRequestError extends Error {
 
 export interface ApiFetchOptions extends Omit<RequestInit, "body"> {
   body?: unknown;
+  /** Token de sessão da pessoa logada; use apiFetchComSessao em vez de passá-lo à mão. */
+  token?: string;
   /** IP do cliente, obtido com clientIpFrom; repassado para os limites da api. */
   clientIp?: string;
   /** Prazo da chamada em ms (padrão: 10 s). Estoura com TimeoutError. */
@@ -39,15 +41,15 @@ function resolveApiUrl(path: string): URL {
 }
 
 // Único ponto do web que chama a api (BFF). Valida a resposta com o schema de
-// @app/shared antes de devolver. O recurso de conta e acesso acrescenta aqui o
-// envio do token de acesso e a renovação da sessão.
+// @app/shared antes de devolver. Rota privada: use apiFetchComSessao (lib/auth/sessao.ts).
 export async function apiFetch<S extends z.ZodType>(
   path: string,
   schema: S,
-  { body, headers, clientIp, timeoutMs = DEFAULT_TIMEOUT_MS, signal, ...init }: ApiFetchOptions = {},
+  { body, headers, token, clientIp, timeoutMs = DEFAULT_TIMEOUT_MS, signal, ...init }: ApiFetchOptions = {},
 ): Promise<z.infer<S>> {
   const requestHeaders = new Headers(headers);
   requestHeaders.set("accept", "application/json");
+  if (token) requestHeaders.set("authorization", `Bearer ${token}`);
   if (clientIp) requestHeaders.set("x-forwarded-for", clientIp);
   if (body !== undefined) requestHeaders.set("content-type", "application/json");
 

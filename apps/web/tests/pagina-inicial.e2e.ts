@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./support/test";
 
 const TELAS = [
   { nome: "celular pequeno", viewport: { width: 320, height: 640 } },

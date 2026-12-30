@@ -27,6 +27,19 @@ describe("apiFetch", () => {
     expect((error as ApiRequestError).body.code).toBe("UNAUTHENTICATED");
   });
 
+  it("envia o token e o IP do cliente nos cabeçalhos", async () => {
+    let recebidos: Headers | undefined;
+    server.use(
+      http.get(`${API}/health`, ({ request }) => {
+        recebidos = request.headers;
+        return HttpResponse.json({ status: "ok" });
+      }),
+    );
+    await apiFetch("/health", healthSchema, { token: "abc", clientIp: "203.0.113.7" });
+    expect(recebidos?.get("authorization")).toBe("Bearer abc");
+    expect(recebidos?.get("x-forwarded-for")).toBe("203.0.113.7");
+  });
+
   it("falha quando a resposta não segue o contrato", async () => {
     server.use(http.get(`${API}/health`, () => HttpResponse.json({ status: "quebrado" })));
     await expect(apiFetch("/health", healthSchema)).rejects.toThrow();
