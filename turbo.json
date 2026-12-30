@@ -57,6 +57,13 @@
       ],
       "cache": false
     },
+    "@app/database#test": {
+      "dependsOn": [
+        "db:deploy:test",
+        "db:generate"
+      ],
+      "cache": false
+    },
     "@app/api#test": {
       "dependsOn": [
         "^build",
@@ -76,7 +83,7 @@
         "build",
         "@app/api#build",
         "@app/api#test:e2e",
-        "@app/database#db:deploy:test"
+        "@app/database#db:seed:test"
       ],
       "cache": false
     },
@@ -103,6 +110,13 @@
       "cache": false
     },
     "db:seed": {
+      "cache": false
+    },
+    "db:seed:test": {
+      "dependsOn": [
+        "db:deploy:test",
+        "db:generate"
+      ],
       "cache": false
     }
   }

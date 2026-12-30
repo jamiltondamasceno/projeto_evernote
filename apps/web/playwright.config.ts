@@ -1,13 +1,15 @@
 import { defineConfig, devices } from "@playwright/test";
 
+import { PORTA_API_SIMULADA, PORTA_WEB_API_SIMULADA } from "./tests/support/portas";
+
 // Portas próprias: o E2E não usa nem atrapalha o `pnpm dev` (3000 e 4000).
 const PORTA_WEB = 3100;
 const PORTA_API = 4100;
 const URL_WEB = `http://localhost:${PORTA_WEB}`;
 const URL_API = `http://localhost:${PORTA_API}`;
 
-// Sobe a versão compilada da web e da api: `pnpm test:e2e`, na raiz, compila as duas
-// e aplica as migrations no banco de teste antes. Nunca reaproveita um servidor já no
+// Sobe a versão compilada da web e da api: `pnpm test:e2e`, na raiz, compila as duas,
+// aplica as migrations e roda o seed no banco de teste antes. Nunca reaproveita um servidor já no
 // ar, que poderia estar ligado ao banco de desenvolvimento.
 export default defineConfig({
   testDir: "./tests",
@@ -50,6 +52,14 @@ export default defineConfig({
         // Os testes fazem o papel do proxy e informam o IP do cliente (tests/support/test.ts).
         TRUSTED_PROXY_HOPS: "1",
       },
+    },
+    {
+      // Segunda web, ligada a uma api que o próprio teste liga, desliga e atrasa.
+      name: "web-api-simulada",
+      command: `pnpm exec next start --port ${PORTA_WEB_API_SIMULADA}`,
+      url: `http://localhost:${PORTA_WEB_API_SIMULADA}`,
+      reuseExistingServer: false,
+      env: { NODE_ENV: "production", API_URL: `http://localhost:${PORTA_API_SIMULADA}` },
     },
   ],
 });
