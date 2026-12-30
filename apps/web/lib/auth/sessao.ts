@@ -6,7 +6,7 @@ import { redirect } from "next/navigation";
 import { cache } from "react";
 import type { z } from "zod";
 
-import { ApiRequestError, apiFetch, type ApiFetchOptions } from "@/lib/api/client";
+import { ApiRequestError, apiFetch, apiFetchFluxo, type ApiFetchOptions } from "@/lib/api/client";
 import { clientIpFrom } from "@/lib/api/client-ip";
 import { getServerEnv } from "@/lib/env";
 
@@ -33,14 +33,24 @@ export async function obterIpCliente(): Promise<string | undefined> {
   return clientIpFrom(await headers(), getServerEnv().TRUSTED_PROXY_HOPS);
 }
 
+type OpcoesComSessao = Omit<ApiFetchOptions, "token" | "clientIp">;
+
+async function identificacao(): Promise<Pick<ApiFetchOptions, "token" | "clientIp">> {
+  return { token: (await cookies()).get(COOKIE_SESSAO)?.value, clientIp: await obterIpCliente() };
+}
+
 /** apiFetch em nome da pessoa logada. Sem sessão, a api responde 401. */
 export async function apiFetchComSessao<S extends z.ZodType>(
   path: string,
   schema: S,
-  options: Omit<ApiFetchOptions, "token" | "clientIp"> = {},
+  options: OpcoesComSessao = {},
 ): Promise<z.infer<S>> {
-  const token = (await cookies()).get(COOKIE_SESSAO)?.value;
-  return apiFetch(path, schema, { ...options, token, clientIp: await obterIpCliente() });
+  return apiFetch(path, schema, { ...options, ...(await identificacao()) });
+}
+
+/** apiFetchFluxo em nome da pessoa logada. */
+export async function apiFetchFluxoComSessao(path: string, options: OpcoesComSessao = {}): Promise<Response> {
+  return apiFetchFluxo(path, { ...options, ...(await identificacao()) });
 }
 
 /**

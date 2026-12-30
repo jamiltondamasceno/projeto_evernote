@@ -30,6 +30,8 @@ model Anotacao {
   /// Vazia quando a pessoa não escreve nada.
   descricao    String    @default("")
   concluida    Boolean   @default(false)
+  /// Nome do arquivo gerado pela api; o arquivo fica em PASTA_IMAGENS.
+  imagem       String?
   criadoEm     DateTime  @default(now()) @db.Timestamptz(3)
   atualizadoEm DateTime  @updatedAt @db.Timestamptz(3)
   deletadoEm   DateTime? @db.Timestamptz(3)

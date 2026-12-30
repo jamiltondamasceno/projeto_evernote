@@ -9,6 +9,8 @@ export const envSchema = z.object({
   WEB_ORIGIN: z.url(),
   // Assina os tokens de sessão. Trocar o valor encerra todas as sessões.
   JWT_SECRET: z.string().min(32),
+  // Onde ficam as imagens enviadas. Caminho relativo parte da pasta em que a api roda.
+  PASTA_IMAGENS: z.string().trim().min(1).default("uploads"),
 });
 
 export type Env = z.infer<typeof envSchema>;

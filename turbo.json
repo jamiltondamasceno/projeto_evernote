@@ -10,6 +10,7 @@
     "DATABASE_URL_TEST",
     "WEB_ORIGIN",
     "JWT_SECRET",
+    "PASTA_IMAGENS",
     "API_URL",
     "TRUSTED_PROXY_HOPS",
     "PORT",

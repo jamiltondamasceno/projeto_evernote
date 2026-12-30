@@ -1,3 +1,7 @@
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+
 import { defineConfig, devices } from "@playwright/test";
 
 import { PORTA_API_SIMULADA, PORTA_WEB_API_SIMULADA } from "./tests/support/portas";
@@ -8,12 +12,17 @@ const PORTA_API = 4100;
 const URL_WEB = `http://localhost:${PORTA_WEB}`;
 const URL_API = `http://localhost:${PORTA_API}`;
 
+// Imagens enviadas nos testes: pasta temporária, apagada em tests/support/apagar-imagens.ts.
+// Os processos do Playwright leem este arquivo de novo e herdam a variável do primeiro.
+process.env.PASTA_IMAGENS_E2E ??= mkdtempSync(path.join(tmpdir(), "projeto-evernote-e2e-"));
+
 // Sobe a versão compilada da web e da api: `pnpm test:e2e`, na raiz, compila as duas,
 // aplica as migrations e roda o seed no banco de teste antes. Nunca reaproveita um servidor já no
 // ar, que poderia estar ligado ao banco de desenvolvimento.
 export default defineConfig({
   testDir: "./tests",
   testMatch: "**/*.e2e.ts",
+  globalTeardown: "./tests/support/apagar-imagens.ts",
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 2 : 0,
@@ -39,6 +48,7 @@ export default defineConfig({
           process.env.DATABASE_URL_TEST ?? "postgresql://app:app@localhost:5433/projeto_evernote_test",
         WEB_ORIGIN: URL_WEB,
         JWT_SECRET: "segredo-usado-somente-nos-testes-e2e",
+        PASTA_IMAGENS: process.env.PASTA_IMAGENS_E2E,
       },
     },
     {

@@ -14,6 +14,12 @@ test.beforeEach(async ({ context }) => {
 });
 test.afterEach(() => api.desligar());
 
+function criarEspera() {
+  let liberar = () => {};
+  const promessa = new Promise<void>((pronto) => (liberar = pronto));
+  return { promessa, liberar };
+}
+
 test("com a api fora do ar mostra o erro, e tentar de novo recupera o painel", async ({ page }) => {
   await page.goto("/anotacoes");
   const alerta = page.getByRole("main").getByRole("alert");
@@ -51,9 +57,10 @@ test("o erro de uma busca não fica preso na busca seguinte", async ({ page }) =
 });
 
 test("mostra o carregamento ao abrir o painel e a cada busca", async ({ page }) => {
-  let liberar = () => {};
+  // O carregamento aparece antes de o pedido chegar à api: liberado, vale também para os que chegarem depois.
+  let espera = criarEspera();
   api.responder = async ({ pagina }) => {
-    await new Promise<void>((pronto) => (liberar = pronto));
+    await espera.promessa;
     return paginaDe(3, pagina);
   };
   await api.ligar();
@@ -61,16 +68,15 @@ test("mostra o carregamento ao abrir o painel e a cada busca", async ({ page }) 
 
   await page.goto("/anotacoes", { waitUntil: "commit" });
   await expect(carregando).toBeVisible();
-  liberar();
+  espera.liberar();
   await expect(page.getByText("3 anotações", { exact: true })).toBeVisible();
 
+  espera = criarEspera();
   await campo(page, "Buscar pelo título").fill("nota");
   await campo(page, "Buscar pelo título").press("Enter");
   await expect(carregando).toBeVisible();
-  await expect(async () => {
-    liberar();
-    await expect(page.getByText("3 anotações", { exact: true })).toBeVisible({ timeout: 500 });
-  }).toPass();
+  espera.liberar();
+  await expect(page.getByText("3 anotações", { exact: true })).toBeVisible();
 });
 
 test("falha ao carregar mais mantém a lista e deixa tentar de novo", async ({ page }) => {

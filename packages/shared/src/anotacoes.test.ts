@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { consultaAnotacoesSchema } from "./anotacoes.js";
+import { consultaAnotacoesSchema, dadosAnotacaoSchema } from "./anotacoes.js";
 
 describe("consultaAnotacoesSchema", () => {
   it.each([{}, { busca: "", pagina: "" }])("usa a primeira página, sem busca, para %j", (entrada) => {
@@ -30,6 +30,51 @@ describe("consultaAnotacoesSchema", () => {
     [{ busca: ["a", "b"] }, "busca", "Informe a busca uma única vez, como texto"],
   ])("recusa %j com mensagem em português", (entrada, path, mensagem) => {
     const erros = consultaAnotacoesSchema.safeParse(entrada).error?.issues.map((i) => [i.path.join("."), i.message]);
+    expect(erros).toEqual([[path, mensagem]]);
+  });
+});
+
+describe("dadosAnotacaoSchema", () => {
+  it("só o título é obrigatório", () => {
+    expect(dadosAnotacaoSchema.parse({ titulo: "  Compras " })).toEqual({
+      titulo: "Compras",
+      descricao: "",
+      concluida: false,
+    });
+  });
+
+  it("converte a caixa marcada e mantém os espaços da descrição", () => {
+    expect(dadosAnotacaoSchema.parse({ titulo: "a", descricao: "  - item\n", concluida: "true" })).toEqual({
+      titulo: "a",
+      descricao: "  - item\n",
+      concluida: true,
+    });
+  });
+
+  it("conta cada quebra de linha como um caractere, mesmo enviada como CRLF", () => {
+    const { descricao } = dadosAnotacaoSchema.parse({ titulo: "a", descricao: "\r\n".repeat(10_000) });
+    expect(descricao).toBe("\n".repeat(10_000));
+    expect(dadosAnotacaoSchema.safeParse({ titulo: "a", descricao: "\r\n".repeat(10_001) }).success).toBe(false);
+  });
+
+  it("aceita os limites exatos", () => {
+    const entrada = { titulo: "a".repeat(120), descricao: "a".repeat(10_000) };
+    expect(dadosAnotacaoSchema.safeParse(entrada).success).toBe(true);
+  });
+
+  it.each([
+    [{ titulo: undefined }, "titulo", "Informe o título"],
+    [{ titulo: " \r\n " }, "titulo", "Informe o título"],
+    [{ titulo: "a".repeat(121) }, "titulo", "O título pode ter no máximo 120 caracteres"],
+    [{ titulo: "a\0b" }, "titulo", "O título tem um caractere inválido"],
+    [{ descricao: "a".repeat(10_001) }, "descricao", "A descrição pode ter no máximo 10.000 caracteres"],
+    [{ descricao: "a\0b" }, "descricao", "A descrição tem um caractere inválido"],
+    [{ descricao: ["a", "b"] }, "descricao", "Informe a descrição uma única vez, como texto"],
+    [{ concluida: "sim" }, "concluida", "Informe true ou false"],
+  ])("recusa %j com mensagem em português", (campo, path, mensagem) => {
+    const erros = dadosAnotacaoSchema
+      .safeParse({ titulo: "Compras", ...campo })
+      .error?.issues.map((i) => [i.path.join("."), i.message]);
     expect(erros).toEqual([[path, mensagem]]);
   });
 });

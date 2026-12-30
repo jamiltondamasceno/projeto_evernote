@@ -16,8 +16,11 @@ const nextConfig: NextConfig = {
     ? { output: "standalone" as const, outputFileTracingRoot: path.join(import.meta.dirname, "../..") }
     : {}),
   experimental: {
-    serverActions: { bodySizeLimit: "100kb" },
+    // Imagem de 5 MB mais cerca de 100 KB para os textos e o formato multipart.
+    serverActions: { bodySizeLimit: "5.1mb" },
   },
+  // O otimizador guarda o resultado em um cache comum a todos: só imagens públicas passam por ele.
+  images: { localPatterns: [{ pathname: "/images/**", search: "" }] },
   async headers() {
     return [{ source: "/(.*)", headers: securityHeaders(process.env.NODE_ENV === "development") }];
   },

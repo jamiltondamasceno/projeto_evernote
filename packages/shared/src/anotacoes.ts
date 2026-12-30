@@ -7,6 +7,21 @@ export const TAMANHO_MAXIMO_BUSCA = 120;
 /** Quanto da descrição a listagem devolve: o bastante para as 2 linhas do card. */
 export const TAMANHO_MAXIMO_RESUMO = 300;
 
+export const TAMANHO_MAXIMO_TITULO = 120;
+export const TAMANHO_MAXIMO_DESCRICAO = 10_000;
+/** 5 MB. */
+export const TAMANHO_MAXIMO_IMAGEM = 5 * 1024 * 1024;
+export const TIPOS_IMAGEM = ["image/jpeg", "image/png", "image/webp"] as const;
+
+export type TipoImagem = (typeof TIPOS_IMAGEM)[number];
+
+export const MENSAGEM_IMAGEM_GRANDE = "A imagem pode ter no máximo 5 MB";
+export const MENSAGEM_IMAGEM_TIPO = "Envie uma imagem JPG, PNG ou WebP";
+
+export const AnotacaoErrorCode = {
+  IMAGEM_NAO_ENCONTRADA: "IMAGEM_NAO_ENCONTRADA",
+} as const;
+
 const vazioComoAusente = (valor: unknown) => (valor === "" ? undefined : valor);
 
 /** Filtros de GET /anotacoes. Parâmetro ausente ou vazio usa o padrão. */
@@ -31,6 +46,40 @@ export const consultaAnotacoesSchema = z.object({
 
 export type ConsultaAnotacoes = z.infer<typeof consultaAnotacoesSchema>;
 
+/** O formulário multipart envia CRLF em cada quebra de linha; a tela conta só um caractere. */
+const normalizarQuebras = (texto: string) => texto.replace(/\r\n?/g, "\n");
+// O PostgreSQL não guarda o caractere nulo em texto.
+const semCaractereNulo = (texto: string) => !texto.includes("\0");
+
+/** Campos de texto do formulário de anotação, como chegam em multipart/form-data. */
+export const dadosAnotacaoSchema = z.object({
+  titulo: z
+    .string("Informe o título")
+    .overwrite(normalizarQuebras)
+    .trim()
+    .min(1, "Informe o título")
+    .max(TAMANHO_MAXIMO_TITULO, `O título pode ter no máximo ${TAMANHO_MAXIMO_TITULO} caracteres`)
+    .refine(semCaractereNulo, "O título tem um caractere inválido"),
+  descricao: z
+    .string("Informe a descrição uma única vez, como texto")
+    .overwrite(normalizarQuebras)
+    .max(TAMANHO_MAXIMO_DESCRICAO, "A descrição pode ter no máximo 10.000 caracteres")
+    .refine(semCaractereNulo, "A descrição tem um caractere inválido")
+    .default(""),
+  /** Caixa desmarcada não é enviada. */
+  concluida: z
+    .enum(["true", "false"], "Informe true ou false")
+    .default("false")
+    .transform((valor) => valor === "true"),
+});
+
+export type DadosAnotacao = z.infer<typeof dadosAnotacaoSchema>;
+
+/** Identificação de uma anotação na rota. */
+export const idAnotacaoSchema = z.object({ id: z.uuid("Anotação inválida") });
+
+export type IdAnotacao = z.infer<typeof idAnotacaoSchema>;
+
 /** O que o card do painel mostra de cada anotação. */
 export const anotacaoResumidaSchema = z.object({
   id: z.uuid(),
@@ -38,6 +87,7 @@ export const anotacaoResumidaSchema = z.object({
   /** Começo da descrição. */
   resumo: z.string(),
   concluida: z.boolean(),
+  temImagem: z.boolean(),
   criadoEm: z.iso.datetime(),
 });
 
