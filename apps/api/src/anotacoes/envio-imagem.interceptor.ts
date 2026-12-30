@@ -26,9 +26,9 @@ export class EnvioImagemInterceptor extends FileInterceptor("imagem", {
   limits: {
     fileSize: TAMANHO_MAXIMO_IMAGEM,
     files: 1,
-    // titulo, descricao e concluida.
-    fields: 3,
-    parts: 4,
+    // titulo, descricao, concluida e, na edição, removerImagem.
+    fields: 4,
+    parts: 5,
     fieldNameSize: 20,
     // Folga sobre os 10.000 caracteres da descrição, que em UTF-8 ocupam até 3 bytes cada.
     fieldSize: 64 * 1024,

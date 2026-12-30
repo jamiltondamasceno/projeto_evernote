@@ -135,4 +135,73 @@ describe("AnotacaoForm", () => {
       }
     });
   });
+
+  describe("edição", () => {
+    const anotacao = {
+      id: "00000000-0000-7000-8000-000000000001",
+      titulo: "Compras",
+      descricao: "Leite\nPão",
+      concluida: true,
+      versaoImagem: "abc",
+      criadoEm: "2026-01-01T12:00:00.000Z",
+      atualizadoEm: "2026-01-01T12:00:00.000Z",
+    };
+    const enviado = () => acao.mock.calls.at(-1)?.[0] as FormData;
+    const clicar = (name: string) => userEvent.click(screen.getByRole("button", { name }));
+
+    it("abre preenchido, mostra a imagem salva e, sem mexer nela, não pede remoção", async () => {
+      render(<AnotacaoForm acao={acao} anotacao={anotacao} />);
+      expect(titulo()).toHaveValue("Compras");
+      expect(screen.getByLabelText("Descrição (opcional)")).toHaveValue("Leite\nPão");
+      expect(screen.getByLabelText("Marcar como concluída")).toBeChecked();
+      expect(screen.getByRole("img", { name: "Imagem atual" })).toHaveAttribute(
+        "src",
+        `/anotacoes/${anotacao.id}/imagem?v=abc`,
+      );
+      expect(screen.getByRole("link", { name: "Cancelar" })).toHaveAttribute("href", `/anotacoes/${anotacao.id}`);
+
+      await salvar();
+      expect(enviado().get("titulo")).toBe("Compras");
+      expect(enviado().has("removerImagem")).toBe(false);
+    });
+
+    it("remover a imagem salva só vale ao salvar e pode ser desfeito", async () => {
+      render(<AnotacaoForm acao={acao} anotacao={anotacao} />);
+      await clicar("Remover imagem");
+      expect(screen.queryByRole("img")).not.toBeInTheDocument();
+      expect(screen.getByText("A imagem atual será removida ao salvar.")).toBeInTheDocument();
+      await clicar("Manter a imagem atual");
+      expect(screen.getByRole("img", { name: "Imagem atual" })).toBeInTheDocument();
+
+      await clicar("Remover imagem");
+      await salvar();
+      expect(enviado().get("removerImagem")).toBe("true");
+    });
+
+    it("escolher outra imagem cancela a remoção, e desistir dela volta à atual", async () => {
+      render(<AnotacaoForm acao={acao} anotacao={anotacao} />);
+      await clicar("Remover imagem");
+      await userEvent.upload(imagem(), foto());
+      expect(screen.getByRole("img", { name: "Prévia de foto.png" })).toBeInTheDocument();
+      expect(screen.queryByText("A imagem atual será removida ao salvar.")).not.toBeInTheDocument();
+
+      await clicar("Manter a imagem atual");
+      expect(screen.getByRole("img", { name: "Imagem atual" })).toBeInTheDocument();
+      expect(imagem().files).toHaveLength(0);
+      await salvar();
+      expect(enviado().has("removerImagem")).toBe(false);
+    });
+
+    it("se der erro, mantém o que foi mudado, inclusive o pedido de remoção", async () => {
+      acao.mockResolvedValue({ mensagem: "Não foi possível salvar agora." });
+      render(<AnotacaoForm acao={acao} anotacao={anotacao} />);
+      await userEvent.clear(titulo());
+      await userEvent.type(titulo(), "Feira");
+      await clicar("Remover imagem");
+      await salvar();
+      expect(await screen.findByRole("alert")).toHaveTextContent("Não foi possível salvar agora.");
+      expect(titulo()).toHaveValue("Feira");
+      expect(screen.getByText("A imagem atual será removida ao salvar.")).toBeInTheDocument();
+    });
+  });
 });

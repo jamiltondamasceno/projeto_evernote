@@ -5,12 +5,14 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { MaisAnotacoes } from "@/lib/anotacoes/acoes";
+import type { ResultadoAcao } from "@/lib/anotacoes/estado-formulario";
 
 import { ListaAnotacoes } from "../ListaAnotacoes";
 
-// A ação roda no servidor: do ponto de vista da tela, é uma chamada de rede.
+// As ações rodam no servidor: do ponto de vista da tela, são chamadas de rede.
 const carregarMais = vi.hoisted(() => vi.fn<() => Promise<MaisAnotacoes | null>>());
-vi.mock("@/lib/anotacoes/acoes", () => ({ carregarMaisAnotacoes: carregarMais }));
+const definirConclusao = vi.hoisted(() => vi.fn<(id: string, concluida: boolean) => Promise<ResultadoAcao>>());
+vi.mock("@/lib/anotacoes/acoes", () => ({ carregarMaisAnotacoes: carregarMais, definirConclusao }));
 
 const criar = (de: number, ate: number): AnotacaoResumida[] =>
   Array.from({ length: ate - de + 1 }, (_, i) => ({
@@ -18,19 +20,24 @@ const criar = (de: number, ate: number): AnotacaoResumida[] =>
     titulo: `Nota ${de + i}`,
     resumo: "",
     concluida: false,
-    temImagem: false,
+    versaoImagem: null,
     criadoEm: "2026-01-01T12:00:00.000Z",
   }));
 /** Resposta que só chega quando o teste chamar `resolve`. */
-function respostaPendente() {
-  let resolve: (mais: MaisAnotacoes) => void = () => {};
-  const promise = new Promise<MaisAnotacoes>((pronto) => (resolve = pronto));
+function respostaPendente<T = MaisAnotacoes>() {
+  let resolve: (resposta: T) => void = () => {};
+  const promise = new Promise<T>((pronto) => (resolve = pronto));
   return { promise, resolve };
 }
 const titulos = () => screen.getAllByRole("heading").map((h) => h.textContent);
 const botao = () => screen.getByRole("button", { name: "Carregar mais" });
 
-beforeEach(() => carregarMais.mockReset());
+const caixa = (numero: number) => screen.getByRole("checkbox", { name: `Concluída: Nota ${numero}` });
+
+beforeEach(() => {
+  carregarMais.mockReset();
+  definirConclusao.mockReset().mockResolvedValue({});
+});
 
 describe("ListaAnotacoes", () => {
   it("mostra título, resumo, data e o selo só nas concluídas", () => {
@@ -47,11 +54,11 @@ describe("ListaAnotacoes", () => {
   it("mostra a miniatura só em quem tem imagem, sem passar pelo otimizador", () => {
     const [primeira, segunda] = criar(1, 2) as [AnotacaoResumida, AnotacaoResumida];
     render(
-      <ListaAnotacoes busca="" primeiraPagina={{ anotacoes: [{ ...primeira, temImagem: true }, segunda], total: 2 }} />,
+      <ListaAnotacoes busca="" primeiraPagina={{ anotacoes: [{ ...primeira, versaoImagem: "abc" }, segunda], total: 2 }} />,
     );
     const miniaturas = screen.getAllByRole("img");
     expect(miniaturas).toHaveLength(1);
-    expect(miniaturas[0]).toHaveAttribute("src", "/anotacoes/1/imagem");
+    expect(miniaturas[0]).toHaveAttribute("src", "/anotacoes/1/imagem?v=abc");
     expect(miniaturas[0]).not.toHaveAttribute("srcset");
   });
 
@@ -116,7 +123,8 @@ describe("ListaAnotacoes", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("Não foi possível carregar mais anotações");
     expect(titulos()).toHaveLength(20);
 
-    await userEvent.click(botao());
+    // O aviso aparece um instante antes de o botão deixar de dizer "Carregando…".
+    await userEvent.click(await screen.findByRole("button", { name: "Carregar mais" }));
     await waitFor(() => expect(titulos()).toHaveLength(25));
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
@@ -132,5 +140,83 @@ describe("ListaAnotacoes", () => {
 
     expect(await screen.findByRole("button", { name: "Carregar mais" })).toBeInTheDocument();
     expect(titulos()).toEqual(criar(100, 119).map((a) => a.titulo));
+  });
+
+  it("o card tem um link para a anotação, separado da caixa de concluir", () => {
+    render(<ListaAnotacoes busca="" primeiraPagina={{ anotacoes: criar(1, 1), total: 1 }} />);
+    const link = screen.getByRole("link", { name: "Nota 1" });
+    expect(link).toHaveAttribute("href", "/anotacoes/1");
+    expect(link).not.toContainElement(caixa(1));
+    expect(caixa(1).closest("a")).toBeNull();
+  });
+
+  describe("concluir no card", () => {
+    it("muda na hora, avisa e mantém as páginas já carregadas", async () => {
+      carregarMais.mockResolvedValue({ anotacoes: criar(21, 25), total: 25, isListaInteira: false });
+      render(<ListaAnotacoes busca="" primeiraPagina={{ anotacoes: criar(1, 20), total: 25 }} />);
+      await userEvent.click(botao());
+      await waitFor(() => expect(titulos()).toHaveLength(25));
+      const { promise, resolve } = respostaPendente<ResultadoAcao>();
+      definirConclusao.mockReturnValueOnce(promise);
+
+      await userEvent.click(caixa(22));
+      expect(caixa(22)).toBeChecked();
+      expect(screen.getAllByRole("listitem")[21]).toHaveTextContent("Concluída");
+      resolve({});
+
+      expect(await screen.findByText("Anotação concluída")).toBeInTheDocument();
+      expect(definirConclusao).toHaveBeenLastCalledWith("22", true);
+      await userEvent.click(caixa(22));
+      expect(await screen.findByText("Anotação reaberta")).toBeInTheDocument();
+      expect(definirConclusao).toHaveBeenLastCalledWith("22", false);
+      expect(caixa(22)).not.toBeChecked();
+      expect(titulos()).toHaveLength(25);
+    });
+
+    it.each([
+      ["a api recusa", () => Promise.resolve({ erro: "Esta anotação não foi encontrada." }), "Esta anotação não foi encontrada."],
+      ["a rede cai", () => Promise.reject(new TypeError("Failed to fetch")), "Não foi possível mudar a situação"],
+    ])("quando %s, volta ao estado anterior e avisa", async (_caso, falha, mensagem) => {
+      definirConclusao.mockImplementationOnce(falha);
+      render(<ListaAnotacoes busca="" primeiraPagina={{ anotacoes: criar(1, 2), total: 2 }} />);
+
+      await userEvent.click(caixa(1));
+
+      expect(await screen.findByRole("alert")).toHaveTextContent(mensagem);
+      expect(caixa(1)).not.toBeChecked();
+      await userEvent.click(screen.getByRole("button", { name: "Fechar aviso" }));
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+      // Dá para tentar de novo.
+      await userEvent.click(caixa(1));
+      expect(await screen.findByText("Anotação concluída")).toBeInTheDocument();
+    });
+
+    it("ignora cliques repetidos no mesmo card, mas não em outro", async () => {
+      const { promise, resolve } = respostaPendente<ResultadoAcao>();
+      definirConclusao.mockReturnValueOnce(promise);
+      render(<ListaAnotacoes busca="" primeiraPagina={{ anotacoes: criar(1, 2), total: 2 }} />);
+
+      await userEvent.dblClick(caixa(1));
+      await userEvent.click(caixa(2));
+      resolve({});
+
+      await screen.findByText("Anotação concluída");
+      expect(definirConclusao.mock.calls).toEqual([["1", true], ["2", true]]);
+      expect(caixa(1)).toBeChecked();
+      expect(caixa(2)).toBeChecked();
+    });
+
+    it("não perde a mudança se a lista for relida antes de ela ser salva", async () => {
+      const conclusao = respostaPendente<ResultadoAcao>();
+      definirConclusao.mockReturnValueOnce(conclusao.promise);
+      const { rerender } = render(<ListaAnotacoes busca="" primeiraPagina={{ anotacoes: criar(1, 2), total: 2 }} />);
+      await userEvent.click(caixa(1));
+
+      rerender(<ListaAnotacoes busca="" primeiraPagina={{ anotacoes: criar(1, 3), total: 3 }} />);
+      expect(caixa(1)).not.toBeChecked();
+      conclusao.resolve({});
+
+      await waitFor(() => expect(caixa(1)).toBeChecked());
+    });
   });
 });

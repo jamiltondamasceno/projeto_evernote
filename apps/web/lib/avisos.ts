@@ -3,6 +3,8 @@ export const COOKIE_AVISO = "aviso";
 
 export const TEXTO_AVISO = {
   "anotacao-criada": "Anotação criada",
+  "anotacao-salva": "Alterações salvas",
+  "anotacao-excluida": "Anotação excluída",
 } as const;
 
 export type CodigoAviso = keyof typeof TEXTO_AVISO;

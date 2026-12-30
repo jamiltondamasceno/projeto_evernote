@@ -1,40 +1,12 @@
-import { randomBytes } from "node:crypto";
-import { deflateSync, crc32 } from "node:zlib";
-
 import type { Page } from "@playwright/test";
 
+import { criarPng, isCarregada, png } from "./support/png";
 import { cadastrar, campo, expect, novoEmail, SENHA, test } from "./support/test";
 
 const MB = 1024 * 1024;
 
-/** PNG verdadeiro, de uma cor só. `enchimento` acrescenta bytes que o navegador ignora. */
-function criarPng(largura = 400, altura = 300, enchimento = 0): Buffer {
-  const bloco = (tipo: string, dados: Buffer) => {
-    const corpo = Buffer.concat([Buffer.from(tipo), dados]);
-    const tamanho = Buffer.alloc(4);
-    tamanho.writeUInt32BE(dados.length);
-    const soma = Buffer.alloc(4);
-    soma.writeUInt32BE(crc32(corpo));
-    return Buffer.concat([tamanho, corpo, soma]);
-  };
-  const cabecalho = Buffer.alloc(13);
-  cabecalho.writeUInt32BE(largura, 0);
-  cabecalho.writeUInt32BE(altura, 4);
-  cabecalho.set([8, 2], 8);
-  const linha = Buffer.concat([Buffer.from([0]), Buffer.alloc(largura * 3, Buffer.from([0, 168, 45]))]);
-  return Buffer.concat([
-    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
-    bloco("IHDR", cabecalho),
-    ...(enchimento ? [bloco("teSt", randomBytes(enchimento))] : []),
-    bloco("IDAT", deflateSync(Buffer.concat(Array<Buffer>(altura).fill(linha)))),
-    bloco("IEND", Buffer.alloc(0)),
-  ]);
-}
-const png = (buffer = criarPng()) => ({ name: "férias.png", mimeType: "image/png", buffer });
-
 const cards = (page: Page) => page.getByRole("main").getByRole("listitem");
 const salvar = (page: Page) => page.getByRole("button", { name: "Salvar" }).click();
-const isCarregada = (imagem: HTMLImageElement) => imagem.complete && imagem.naturalWidth > 0;
 
 async function abrirFormulario(page: Page) {
   await page.getByRole("link", { name: "Nova anotação" }).first().click();
@@ -83,7 +55,7 @@ test("a imagem só abre para a dona, e nunca pelo otimizador do Next", async ({ 
   await campo(page, "Imagem").setInputFiles(png());
   await salvar(page);
   const endereco = await cards(page).getByRole("img").getAttribute("src");
-  expect(endereco).toMatch(/^\/anotacoes\/[0-9a-f-]+\/imagem$/);
+  expect(endereco).toMatch(/^\/anotacoes\/[0-9a-f-]+\/imagem\?v=[0-9a-f]+$/);
 
   const daDona = await page.request.get(endereco!);
   expect(daDona.status()).toBe(200);

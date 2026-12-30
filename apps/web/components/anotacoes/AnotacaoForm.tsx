@@ -1,13 +1,14 @@
 "use client";
 
-import { dadosAnotacaoSchema, TAMANHO_MAXIMO_TITULO } from "@app/shared";
+import { type Anotacao, dadosAnotacaoSchema, TAMANHO_MAXIMO_TITULO } from "@app/shared";
 import Link from "next/link";
 import { unstable_rethrow } from "next/navigation";
 import { startTransition, useActionState, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 
 import { CampoTexto } from "@/components/conta/CampoTexto";
-import { ESTILO_BOTAO } from "@/components/estilo-botao";
+import { ESTILO_BOTAO, ESTILO_BOTAO_SECUNDARIO } from "@/components/estilo-botao";
 import { ESTILO_CAMPO } from "@/components/estilo-campo";
+import { enderecoImagem } from "@/lib/anotacoes/endereco-imagem";
 import { ERRO_AO_SALVAR, type EstadoAnotacao } from "@/lib/anotacoes/estado-formulario";
 import { validarImagem } from "@/lib/anotacoes/validar-imagem";
 import { errosPorCampo } from "@/lib/erros-por-campo";
@@ -18,11 +19,13 @@ import { CampoImagem } from "./CampoImagem";
 type AnotacaoFormProps = {
   /** Salva e redireciona; só devolve algo quando não deu para salvar. */
   acao: (formData: FormData) => Promise<EstadoAnotacao>;
+  /** Anotação em edição, que preenche os campos; sem ela, o formulário começa em branco. */
+  anotacao?: Anotacao;
 };
 
 /**
  * Ao sair da tela, o Next só a oculta. A chave nova descarta o rascunho: a próxima visita
- * começa em branco, inclusive se outra pessoa entrar neste navegador.
+ * recomeça do que está salvo, ou em branco, inclusive se outra pessoa entrar neste navegador.
  */
 export function AnotacaoForm(props: AnotacaoFormProps) {
   const [visita, setVisita] = useState(0);
@@ -35,7 +38,7 @@ type EstadoCampos = EstadoAnotacao & {
   valores?: { titulo: string; descricao: string; isConcluida: boolean };
 };
 
-function Campos({ acao }: AnotacaoFormProps) {
+function Campos({ acao, anotacao }: AnotacaoFormProps) {
   const [{ erros, mensagem, valores }, enviar, isEnviando] = useActionState(
     async (_anterior: EstadoCampos, formData: FormData): Promise<EstadoCampos> => ({
       ...(await salvar(acao, formData)),
@@ -78,7 +81,7 @@ function Campos({ acao }: AnotacaoFormProps) {
         maxLength={TAMANHO_MAXIMO_TITULO}
         autoComplete="off"
         required
-        defaultValue={valores?.titulo}
+        defaultValue={valores?.titulo ?? anotacao?.titulo}
         erro={erros?.titulo}
       />
       <div>
@@ -89,7 +92,7 @@ function Campos({ acao }: AnotacaoFormProps) {
           id={idDescricao}
           name="descricao"
           rows={8}
-          defaultValue={valores?.descricao}
+          defaultValue={valores?.descricao ?? anotacao?.descricao}
           aria-invalid={erros?.descricao ? true : undefined}
           aria-describedby={erros?.descricao ? `${idDescricao}-erro` : undefined}
           className={cn(ESTILO_CAMPO, "block resize-y")}
@@ -100,14 +103,14 @@ function Campos({ acao }: AnotacaoFormProps) {
           </p>
         )}
       </div>
-      <CampoImagem erros={erros} />
+      <CampoImagem erros={erros} imagemAtual={anotacao && enderecoImagem(anotacao)} />
       <div className="flex items-center gap-2.5">
         <input
           id={idConcluida}
           type="checkbox"
           name="concluida"
           value="true"
-          defaultChecked={valores?.isConcluida}
+          defaultChecked={valores?.isConcluida ?? anotacao?.concluida}
           className="size-5 accent-foreground outline-offset-2 focus-visible:outline-2 focus-visible:outline-foreground"
         />
         <label htmlFor={idConcluida}>Marcar como concluída</label>
@@ -116,10 +119,7 @@ function Campos({ acao }: AnotacaoFormProps) {
         <button type="submit" disabled={isEnviando} className={cn(ESTILO_BOTAO, "disabled:opacity-60")}>
           {isEnviando ? "Salvando…" : "Salvar"}
         </button>
-        <Link
-          href="/anotacoes"
-          className="inline-flex items-center justify-center rounded-md border border-foreground/50 px-5 py-2.5 text-sm font-semibold hover:bg-foreground/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground"
-        >
+        <Link href={anotacao ? `/anotacoes/${anotacao.id}` : "/anotacoes"} className={ESTILO_BOTAO_SECUNDARIO}>
           Cancelar
         </Link>
       </div>
@@ -144,7 +144,7 @@ async function salvar(acao: AnotacaoFormProps["acao"], formData: FormData): Prom
   try {
     return await acao(formData);
   } catch (error) {
-    unstable_rethrow(error); // salvou: o Next leva ao painel
+    unstable_rethrow(error); // salvou: o Next leva à tela seguinte
     return { mensagem: ERRO_AO_SALVAR };
   }
 }

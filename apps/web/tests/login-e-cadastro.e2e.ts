@@ -21,9 +21,13 @@ test("cadastra, sai e entra de novo", async ({ page, context }) => {
   expect(cookie).toMatchObject({ name: "sessao", httpOnly: true, secure: true, sameSite: "Lax" });
   expect(await page.evaluate(() => document.cookie)).toBe("");
 
-  // A tela de cadastro fica oculta no documento: a senha não pode continuar nela.
-  const senhas = await page.locator("input[name=senha]").evaluateAll((campos: HTMLInputElement[]) => campos.map((c) => c.value));
-  expect(senhas.join("")).toBe("");
+  // A tela de cadastro fica oculta no documento: a senha não pode continuar nela. O React limpa
+  // o formulário no fim da ação, que pode terminar um pouco depois de o painel aparecer.
+  await expect
+    .poll(() =>
+      page.locator("input[name=senha]").evaluateAll((campos: HTMLInputElement[]) => campos.map((c) => c.value).join("")),
+    )
+    .toBe("");
 
   await page.getByRole("button", { name: "Sair" }).click();
   await expect(page).toHaveURL("/entrar");

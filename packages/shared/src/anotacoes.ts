@@ -19,6 +19,7 @@ export const MENSAGEM_IMAGEM_GRANDE = "A imagem pode ter no máximo 5 MB";
 export const MENSAGEM_IMAGEM_TIPO = "Envie uma imagem JPG, PNG ou WebP";
 
 export const AnotacaoErrorCode = {
+  ANOTACAO_NAO_ENCONTRADA: "ANOTACAO_NAO_ENCONTRADA",
   IMAGEM_NAO_ENCONTRADA: "IMAGEM_NAO_ENCONTRADA",
 } as const;
 
@@ -51,21 +52,24 @@ const normalizarQuebras = (texto: string) => texto.replace(/\r\n?/g, "\n");
 // O PostgreSQL não guarda o caractere nulo em texto.
 const semCaractereNulo = (texto: string) => !texto.includes("\0");
 
+const tituloSchema = z
+  .string("Informe o título")
+  .overwrite(normalizarQuebras)
+  .trim()
+  .min(1, "Informe o título")
+  .max(TAMANHO_MAXIMO_TITULO, `O título pode ter no máximo ${TAMANHO_MAXIMO_TITULO} caracteres`)
+  .refine(semCaractereNulo, "O título tem um caractere inválido");
+
+const descricaoSchema = z
+  .string("Informe a descrição uma única vez, como texto")
+  .overwrite(normalizarQuebras)
+  .max(TAMANHO_MAXIMO_DESCRICAO, "A descrição pode ter no máximo 10.000 caracteres")
+  .refine(semCaractereNulo, "A descrição tem um caractere inválido");
+
 /** Campos de texto do formulário de anotação, como chegam em multipart/form-data. */
 export const dadosAnotacaoSchema = z.object({
-  titulo: z
-    .string("Informe o título")
-    .overwrite(normalizarQuebras)
-    .trim()
-    .min(1, "Informe o título")
-    .max(TAMANHO_MAXIMO_TITULO, `O título pode ter no máximo ${TAMANHO_MAXIMO_TITULO} caracteres`)
-    .refine(semCaractereNulo, "O título tem um caractere inválido"),
-  descricao: z
-    .string("Informe a descrição uma única vez, como texto")
-    .overwrite(normalizarQuebras)
-    .max(TAMANHO_MAXIMO_DESCRICAO, "A descrição pode ter no máximo 10.000 caracteres")
-    .refine(semCaractereNulo, "A descrição tem um caractere inválido")
-    .default(""),
+  titulo: tituloSchema,
+  descricao: descricaoSchema.default(""),
   /** Caixa desmarcada não é enviada. */
   concluida: z
     .enum(["true", "false"], "Informe true ou false")
@@ -75,10 +79,55 @@ export const dadosAnotacaoSchema = z.object({
 
 export type DadosAnotacao = z.infer<typeof dadosAnotacaoSchema>;
 
+/** Verdadeiro ou falso, em JSON ou como texto de multipart/form-data. */
+const booleanoSchema = z
+  .union([z.boolean(), z.enum(["true", "false"])], "Informe true ou false")
+  .transform((valor) => String(valor) === "true");
+
+export const MENSAGEM_NADA_A_ALTERAR = "Informe ao menos um campo para alterar";
+
+/**
+ * Campos de PATCH /anotacoes/:id. Só o que vier é alterado, e um campo desconhecido é recusado:
+ * ignorá-lo faria um nome digitado errado parecer salvo. A imagem nova vem como arquivo.
+ */
+export const alteracaoAnotacaoSchema = z.strictObject(
+  {
+    titulo: tituloSchema.optional(),
+    descricao: descricaoSchema.optional(),
+    concluida: booleanoSchema.optional(),
+    removerImagem: booleanoSchema.optional(),
+  },
+  {
+    error: (problema) =>
+      problema.code === "unrecognized_keys"
+        ? `Campo desconhecido: ${problema.keys.join(", ")}`
+        : MENSAGEM_NADA_A_ALTERAR,
+  },
+);
+
+export type AlteracaoAnotacao = z.infer<typeof alteracaoAnotacaoSchema>;
+
 /** Identificação de uma anotação na rota. */
 export const idAnotacaoSchema = z.object({ id: z.uuid("Anotação inválida") });
 
 export type IdAnotacao = z.infer<typeof idAnotacaoSchema>;
+
+/** Muda quando a imagem é trocada, para a tela não reaproveitar a antiga; null quando não há imagem. */
+const versaoImagemSchema = z.string().nullable();
+
+/** Uma anotação inteira, como na tela dela. */
+export const anotacaoSchema = z.object({
+  id: z.uuid(),
+  titulo: z.string(),
+  descricao: z.string(),
+  concluida: z.boolean(),
+  versaoImagem: versaoImagemSchema,
+  criadoEm: z.iso.datetime(),
+  /** Última alteração de qualquer campo, inclusive concluir e reabrir. */
+  atualizadoEm: z.iso.datetime(),
+});
+
+export type Anotacao = z.infer<typeof anotacaoSchema>;
 
 /** O que o card do painel mostra de cada anotação. */
 export const anotacaoResumidaSchema = z.object({
@@ -87,7 +136,7 @@ export const anotacaoResumidaSchema = z.object({
   /** Começo da descrição. */
   resumo: z.string(),
   concluida: z.boolean(),
-  temImagem: z.boolean(),
+  versaoImagem: versaoImagemSchema,
   criadoEm: z.iso.datetime(),
 });
 

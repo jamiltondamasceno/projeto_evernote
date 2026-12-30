@@ -57,7 +57,7 @@ describe("GET /anotacoes (e2e)", () => {
           id,
           titulo: "Compras",
           concluida: true,
-          temImagem: true,
+          versaoImagem: "nome-int",
           resumo: "x".repeat(300),
           criadoEm: "2026-05-10T12:00:00.000Z",
         },

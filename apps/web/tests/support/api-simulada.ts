@@ -56,7 +56,7 @@ export function paginaDe(total: number, pagina: number): ListaAnotacoes {
       titulo: `Nota ${inicio + i + 1}`,
       resumo: "Começo da descrição",
       concluida: i % 3 === 0,
-      temImagem: false,
+      versaoImagem: null,
       criadoEm: "2026-01-01T12:00:00.000Z",
     })),
   };

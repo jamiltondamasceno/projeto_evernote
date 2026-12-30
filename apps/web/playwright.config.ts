@@ -4,11 +4,10 @@ import path from "node:path";
 
 import { defineConfig, devices } from "@playwright/test";
 
-import { PORTA_API_SIMULADA, PORTA_WEB_API_SIMULADA } from "./tests/support/portas";
+import { PORTA_API, PORTA_API_SIMULADA, PORTA_WEB_API_SIMULADA } from "./tests/support/portas";
 
 // Portas próprias: o E2E não usa nem atrapalha o `pnpm dev` (3000 e 4000).
 const PORTA_WEB = 3100;
-const PORTA_API = 4100;
 const URL_WEB = `http://localhost:${PORTA_WEB}`;
 const URL_API = `http://localhost:${PORTA_API}`;
 
