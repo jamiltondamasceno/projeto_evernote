@@ -4,6 +4,7 @@ export const ANOTACOES_POR_PAGINA = 20;
 /** Impede saltos absurdos na consulta: são 200 mil anotações por pessoa. */
 export const PAGINA_MAXIMA = 10_000;
 export const TAMANHO_MAXIMO_BUSCA = 120;
+export const SITUACOES = ["todas", "ativas", "concluidas"] as const;
 /** Quanto da descrição a listagem devolve: o bastante para as 2 linhas do card. */
 export const TAMANHO_MAXIMO_RESUMO = 300;
 
@@ -34,6 +35,11 @@ export const consultaAnotacoesSchema = z.object({
     // O PostgreSQL não aceita o caractere nulo em texto.
     .refine((busca) => !busca.includes("\0"), "A busca tem um caractere inválido")
     .default(""),
+  /** Ativa é a anotação não concluída. */
+  situacao: z.preprocess(
+    vazioComoAusente,
+    z.enum(SITUACOES, "A situação precisa ser todas, ativas ou concluidas").default("todas"),
+  ),
   pagina: z.preprocess(
     vazioComoAusente,
     z.coerce
@@ -46,6 +52,8 @@ export const consultaAnotacoesSchema = z.object({
 });
 
 export type ConsultaAnotacoes = z.infer<typeof consultaAnotacoesSchema>;
+export type FiltrosAnotacoes = Omit<ConsultaAnotacoes, "pagina">;
+export type Situacao = FiltrosAnotacoes["situacao"];
 
 /** O formulário multipart envia CRLF em cada quebra de linha; a tela conta só um caractere. */
 const normalizarQuebras = (texto: string) => texto.replace(/\r\n?/g, "\n");
@@ -129,12 +137,20 @@ export const anotacaoSchema = z.object({
 
 export type Anotacao = z.infer<typeof anotacaoSchema>;
 
+/** Parte de um texto em que a busca foi encontrada: `texto.slice(inicio, fim)`. */
+const destaqueSchema = z.object({ inicio: z.number().int().min(0), fim: z.number().int().min(0) });
+
+export type Destaque = z.infer<typeof destaqueSchema>;
+
 /** O que o card do painel mostra de cada anotação. */
 export const anotacaoResumidaSchema = z.object({
   id: z.uuid(),
   titulo: z.string(),
-  /** Começo da descrição. */
+  /** Em ordem e sem sobreposição; vazio sem busca. */
+  destaquesTitulo: z.array(destaqueSchema),
+  /** Começo da descrição ou, se a busca só aparece mais adiante, o trecho em volta dela. */
   resumo: z.string(),
+  destaquesResumo: z.array(destaqueSchema),
   concluida: z.boolean(),
   versaoImagem: versaoImagemSchema,
   criadoEm: z.iso.datetime(),
@@ -144,7 +160,7 @@ export type AnotacaoResumida = z.infer<typeof anotacaoResumidaSchema>;
 
 export const listaAnotacoesSchema = z.object({
   anotacoes: z.array(anotacaoResumidaSchema),
-  /** Total de resultados da busca, somando todas as páginas. */
+  /** Total de resultados da busca e do filtro, somando todas as páginas. */
   total: z.number().int().min(0),
 });
 

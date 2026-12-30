@@ -7,6 +7,7 @@ import { formatarData } from "@/lib/formatar-data";
 import { cn } from "@/lib/utils";
 
 import { SeloConcluida } from "./SeloConcluida";
+import { TextoDestacado } from "./TextoDestacado";
 
 type CartaoAnotacaoProps = {
   anotacao: AnotacaoResumida;
@@ -18,7 +19,7 @@ type CartaoAnotacaoProps = {
  * um dentro do outro.
  */
 export function CartaoAnotacao({ anotacao, aoConcluir }: CartaoAnotacaoProps) {
-  const { id, titulo, resumo, concluida, criadoEm } = anotacao;
+  const { id, titulo, destaquesTitulo, resumo, destaquesResumo, concluida, criadoEm } = anotacao;
   const imagem = enderecoImagem(anotacao);
   return (
     <article className="relative flex h-full gap-1 rounded-xl border border-foreground/15 p-4 transition-colors hover:bg-foreground/3 sm:p-5">
@@ -43,10 +44,14 @@ export function CartaoAnotacao({ anotacao, aoConcluir }: CartaoAnotacaoProps) {
                   concluida && "line-through",
                 )}
               >
-                {titulo}
+                <TextoDestacado texto={titulo} destaques={destaquesTitulo} />
               </Link>
             </h2>
-            {resumo && <p className="line-clamp-2 text-sm wrap-anywhere text-foreground/75">{resumo}</p>}
+            {resumo && (
+              <p className="line-clamp-2 text-sm wrap-anywhere text-foreground/75">
+                <TextoDestacado texto={resumo} destaques={destaquesResumo} />
+              </p>
+            )}
           </div>
           {imagem && (
             // unoptimized: o otimizador do Next guardaria a imagem em um cache comum a todos.

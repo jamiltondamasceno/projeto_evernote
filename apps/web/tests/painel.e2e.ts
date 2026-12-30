@@ -12,12 +12,12 @@ async function entrarComSeed(page: Page) {
   await campo(page, "Senha").fill(USUARIO_DO_SEED.senha);
   await page.getByRole("button", { name: "Entrar" }).click();
   await expect(page).toHaveURL("/anotacoes");
-  await expect(page.getByText("25 anotações")).toBeVisible();
+  await expect(page.getByText("25 anotações", { exact: true })).toBeVisible();
 }
 const cards = (page: Page) => page.getByRole("main").getByRole("listitem");
 const buscar = async (page: Page, texto: string) => {
-  await campo(page, "Buscar pelo título").fill(texto);
-  await campo(page, "Buscar pelo título").press("Enter");
+  await campo(page, "Buscar nas anotações").fill(texto);
+  await campo(page, "Buscar nas anotações").press("Enter");
 };
 
 test("lista as anotações do seed, da mais recente para a mais antiga, e carrega o resto", async ({ page }) => {
@@ -37,7 +37,7 @@ test("lista as anotações do seed, da mais recente para a mais antiga, e carreg
   expect(new Set(titulos).size).toBe(25);
 });
 
-test("busca pelo título sem diferenciar maiúsculas, e a busca fica no endereço", async ({ page }) => {
+test("busca sem diferenciar maiúsculas, e a busca fica no endereço", async ({ page }) => {
   await entrarComSeed(page);
 
   await buscar(page, "REUNIÃO");
@@ -45,7 +45,7 @@ test("busca pelo título sem diferenciar maiúsculas, e a busca fica no endereç
   await expect(cards(page)).toHaveCount(3);
   await page.reload();
   await expect(cards(page)).toHaveCount(3);
-  await expect(campo(page, "Buscar pelo título")).toHaveValue("REUNIÃO");
+  await expect(campo(page, "Buscar nas anotações")).toHaveValue("REUNIÃO");
 
   // Curingas do banco valem como texto comum.
   await buscar(page, "%");
@@ -53,13 +53,13 @@ test("busca pelo título sem diferenciar maiúsculas, e a busca fica no endereç
 
   await buscar(page, "não existe");
   await expect(page.getByRole("heading", { name: "Nenhuma anotação encontrada" })).toBeVisible();
-  await page.getByRole("link", { name: "Limpar busca" }).click();
+  await page.getByRole("link", { name: "Limpar filtros" }).click();
   await expect(cards(page)).toHaveCount(20);
-  await expect(campo(page, "Buscar pelo título")).toHaveValue("");
+  await expect(campo(page, "Buscar nas anotações")).toHaveValue("");
 
   await page.goBack();
   await expect(page.getByRole("heading", { name: "Nenhuma anotação encontrada" })).toBeVisible();
-  await expect(campo(page, "Buscar pelo título")).toHaveValue("não existe");
+  await expect(campo(page, "Buscar nas anotações")).toHaveValue("não existe");
 });
 
 test("quem acabou de se cadastrar vê o painel vazio, sem as anotações dos outros", async ({ page }) => {

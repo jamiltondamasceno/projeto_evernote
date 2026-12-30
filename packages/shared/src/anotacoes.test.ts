@@ -3,15 +3,20 @@ import { describe, expect, it } from "vitest";
 import { alteracaoAnotacaoSchema, consultaAnotacoesSchema, dadosAnotacaoSchema } from "./anotacoes.js";
 
 describe("consultaAnotacoesSchema", () => {
-  it.each([{}, { busca: "", pagina: "" }])("usa a primeira página, sem busca, para %j", (entrada) => {
-    expect(consultaAnotacoesSchema.parse(entrada)).toEqual({ busca: "", pagina: 1 });
+  it.each([{}, { busca: "", situacao: "", pagina: "" }])("usa a primeira página, sem busca nem filtro, para %j", (entrada) => {
+    expect(consultaAnotacoesSchema.parse(entrada)).toEqual({ busca: "", situacao: "todas", pagina: 1 });
   });
 
   it("converte a página e tira os espaços das pontas da busca", () => {
     expect(consultaAnotacoesSchema.parse({ busca: "  Reunião geral ", pagina: "3" })).toEqual({
       busca: "Reunião geral",
+      situacao: "todas",
       pagina: 3,
     });
+  });
+
+  it.each(["todas", "ativas", "concluidas"])("aceita a situação %s", (situacao) => {
+    expect(consultaAnotacoesSchema.parse({ situacao }).situacao).toBe(situacao);
   });
 
   it("aceita os limites exatos", () => {
@@ -27,6 +32,9 @@ describe("consultaAnotacoesSchema", () => {
     [{ pagina: ["1", "2"] }, "pagina", "A página precisa ser um número"],
     [{ busca: "a".repeat(121) }, "busca", "A busca pode ter no máximo 120 caracteres"],
     [{ busca: "a\0b" }, "busca", "A busca tem um caractere inválido"],
+    [{ situacao: "arquivadas" }, "situacao", "A situação precisa ser todas, ativas ou concluidas"],
+    [{ situacao: "Ativas" }, "situacao", "A situação precisa ser todas, ativas ou concluidas"],
+    [{ situacao: ["ativas", "todas"] }, "situacao", "A situação precisa ser todas, ativas ou concluidas"],
     [{ busca: ["a", "b"] }, "busca", "Informe a busca uma única vez, como texto"],
   ])("recusa %j com mensagem em português", (entrada, path, mensagem) => {
     const erros = consultaAnotacoesSchema.safeParse(entrada).error?.issues.map((i) => [i.path.join("."), i.message]);

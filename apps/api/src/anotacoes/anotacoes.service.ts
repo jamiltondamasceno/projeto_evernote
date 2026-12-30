@@ -18,7 +18,7 @@ import {
   TrocaERemocaoDeImagemError,
 } from "./anotacoes.errors.js";
 import { type ArquivoImagem, ImagensService } from "./imagens.service.js";
-import { escaparCuringas, resumir } from "./texto.js";
+import { caracteresEspeciais, type Localizador, localizarTermo, resumir } from "./texto.js";
 
 const CAMPOS_ANOTACAO = {
   id: true,
@@ -34,6 +34,9 @@ type LinhaAnotacao = Prisma.AnotacaoGetPayload<{ select: typeof CAMPOS_ANOTACAO 
 
 /** Filtro de toda leitura e escrita de uma anotação: só a da própria pessoa e não excluída. */
 const daPessoa = (usuarioId: string, id: string) => ({ id, usuarioId, deletadoEm: null }) satisfies Prisma.AnotacaoWhereInput;
+
+/** Forma em que dois textos são comparados na busca: sem acento e em minúsculas. */
+const semAcento = (texto: Prisma.Sql | string) => Prisma.sql`lower(unaccent(${texto}))`;
 
 /** O nome do arquivo é aleatório e muda a cada envio: o começo dele basta para diferenciar. */
 const versaoDaImagem = (imagem: string | null) => imagem && imagem.slice(0, 8);
@@ -148,37 +151,71 @@ export class AnotacoesService {
   }
 
   /** Uma página das anotações da pessoa, da mais recente para a mais antiga. */
-  async listar(usuarioId: string, { busca, pagina }: ConsultaAnotacoes): Promise<ListaAnotacoes> {
-    const where: Prisma.AnotacaoWhereInput = {
-      usuarioId,
-      deletadoEm: null,
-      ...(busca ? { titulo: { contains: escaparCuringas(busca), mode: "insensitive" } } : {}),
-    };
+  async listar(usuarioId: string, { busca, situacao, pagina }: ConsultaAnotacoes): Promise<ListaAnotacoes> {
+    const filtroSituacao =
+      situacao === "todas" ? Prisma.empty : Prisma.sql`AND "concluida" = ${situacao === "concluidas"}`;
+    // strpos, e não LIKE: `%`, `_` e `\` são texto comum, mesmo quando é o unaccent que os produz.
+    const contemBusca = (coluna: Prisma.Sql) => Prisma.sql`strpos(${semAcento(coluna)}, ${semAcento(busca)}) > 0`;
+    const filtroBusca = busca
+      ? Prisma.sql`AND (${contemBusca(Prisma.sql`"titulo"`)} OR ${contemBusca(Prisma.sql`"descricao"`)})`
+      : Prisma.empty;
 
-    // As duas consultas enxergam o mesmo instante: o total sempre combina com a página.
-    const [anotacoes, total] = await this.prisma.$transaction(
-      [
-        this.prisma.anotacao.findMany({
-          where,
+    // Tudo enxerga o mesmo instante: o total sempre combina com a página.
+    const { total, linhas } = await this.prisma.$transaction(
+      async (transacao) => {
+        // MATERIALIZED: o texto das anotações é percorrido uma vez só, para a página e para o total.
+        const [encontradas] = await transacao.$queryRaw<[{ total: number; ids: string[] }]>`
+          WITH encontradas AS MATERIALIZED (
+            SELECT "id", "criadoEm" FROM "Anotacao"
+            WHERE "usuarioId" = ${usuarioId}::uuid AND "deletadoEm" IS NULL ${filtroSituacao} ${filtroBusca}
+          )
+          SELECT
+            (SELECT count(*)::int FROM encontradas) AS "total",
+            ARRAY(
+              SELECT "id" FROM encontradas
+              -- O id desempata datas iguais: sem ele, um item poderia mudar de página entre dois pedidos.
+              ORDER BY "criadoEm" DESC, "id" DESC
+              LIMIT ${ANOTACOES_POR_PAGINA} OFFSET ${(pagina - 1) * ANOTACOES_POR_PAGINA}
+            ) AS "ids"`;
+        const linhas = await transacao.anotacao.findMany({
+          where: { id: { in: encontradas.ids }, usuarioId, deletadoEm: null },
           select: { id: true, titulo: true, descricao: true, concluida: true, imagem: true, criadoEm: true },
-          // O id desempata datas iguais: sem ele, um item poderia mudar de página entre dois pedidos.
           orderBy: [{ criadoEm: "desc" }, { id: "desc" }],
-          skip: (pagina - 1) * ANOTACOES_POR_PAGINA,
-          take: ANOTACOES_POR_PAGINA,
-        }),
-        this.prisma.anotacao.count({ where }),
-      ],
+        });
+        return { total: encontradas.total, linhas };
+      },
       { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
     );
 
+    const localizar = await this.criarLocalizador(
+      busca,
+      linhas.flatMap(({ titulo, descricao }) => [titulo, descricao]),
+    );
     return {
-      anotacoes: anotacoes.map(({ descricao, imagem, criadoEm, ...anotacao }) => ({
-        ...anotacao,
-        versaoImagem: versaoDaImagem(imagem),
-        resumo: resumir(descricao),
-        criadoEm: criadoEm.toISOString(),
-      })),
+      anotacoes: linhas.map(({ titulo, descricao, imagem, criadoEm, ...anotacao }) => {
+        const resumo = resumir(descricao, localizar);
+        return {
+          ...anotacao,
+          titulo,
+          destaquesTitulo: localizar(titulo),
+          resumo: resumo.texto,
+          destaquesResumo: resumo.destaques,
+          versaoImagem: versaoDaImagem(imagem),
+          criadoEm: criadoEm.toISOString(),
+        };
+      }),
       total,
     };
+  }
+
+  /** Quem decide o que é "igual sem acento" é o banco: o destaque marca exatamente o que a busca encontrou. */
+  private async criarLocalizador(busca: string, textos: string[]): Promise<Localizador> {
+    if (!busca) return () => [];
+    const pedacos = [busca, ...caracteresEspeciais(textos)];
+    const linhas = await this.prisma.$queryRaw<{ original: string; normalizado: string }[]>`
+      SELECT "original", ${semAcento(Prisma.sql`"original"`)} AS "normalizado"
+      FROM unnest(${pedacos}::text[]) AS "original"`;
+    const normalizados = new Map(linhas.map(({ original, normalizado }) => [original, normalizado]));
+    return (texto) => localizarTermo(texto, normalizados.get(busca) ?? "", normalizados);
   }
 }

@@ -1,4 +1,4 @@
-import type { AnotacaoResumida } from "@app/shared";
+import type { AnotacaoResumida, FiltrosAnotacoes } from "@app/shared";
 import { http, HttpResponse } from "msw";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -6,6 +6,7 @@ import { API_URL } from "@/mocks/api-url";
 import { server } from "@/mocks/server";
 
 import { carregarMaisAnotacoes, criarAnotacao, definirConclusao, excluirAnotacao, salvarAnotacao } from "../acoes";
+import { SEM_FILTROS } from "../filtros";
 
 // Só o que o Next fornece por requisição é simulado; a api é simulada pelo MSW.
 const definirCookie = vi.hoisted(() => vi.fn());
@@ -18,7 +19,9 @@ const criarAnotacoes = (quantidade: number): AnotacaoResumida[] =>
   Array.from({ length: quantidade }, (_, i) => ({
     id: `00000000-0000-7000-8000-${String(i + 1).padStart(12, "0")}`,
     titulo: `Nota ${i + 1}`,
+    destaquesTitulo: [],
     resumo: "",
+    destaquesResumo: [],
     concluida: false,
     versaoImagem: null,
     criadoEm: "2026-01-01T12:00:00.000Z",
@@ -53,10 +56,35 @@ describe("carregarMaisAnotacoes", () => {
     const anotacoes = criarAnotacoes(45);
     responderCom(anotacoes);
 
-    const mais = await carregarMaisAnotacoes({ busca: "100% nota&", pagina: 2 }, 45);
+    const mais = await carregarMaisAnotacoes(
+      { busca: "100% nota&", situacao: "ativas" },
+      { quantidade: 20, total: 45 },
+    );
 
     expect(mais).toEqual({ anotacoes: anotacoes.slice(20, 40), total: 45, isListaInteira: false });
-    expect(new URLSearchParams(consultas[0]).get("busca")).toBe("100% nota&");
+    expect(consultas).toHaveLength(1);
+    expect(Object.fromEntries(new URLSearchParams(consultas[0]))).toEqual({
+      busca: "100% nota&",
+      situacao: "ativas",
+      pagina: "2",
+    });
+  });
+
+  it("relê também a página incompleta quando anotações saíram da tela, para não pular nenhuma", async () => {
+    // Eram 45 e 20 na tela: duas foram concluídas, saíram do filtro e as seguintes andaram.
+    const anotacoes = criarAnotacoes(45).slice(2);
+    responderCom(anotacoes);
+
+    const mais = await carregarMaisAnotacoes(SEM_FILTROS, { quantidade: 18, total: 43 });
+
+    expect(mais).toEqual({ anotacoes: anotacoes.slice(0, 40), total: 43, isListaInteira: false });
+  });
+
+  it("começa pela primeira página quando não sobrou nenhuma na tela", async () => {
+    const anotacoes = criarAnotacoes(5);
+    responderCom(anotacoes);
+    const mais = await carregarMaisAnotacoes(SEM_FILTROS, { quantidade: 0, total: 5 });
+    expect(mais).toEqual({ anotacoes, total: 5, isListaInteira: false });
   });
 
   it("relê a lista desde o começo quando o total mudou, para não pular itens", async () => {
@@ -64,38 +92,42 @@ describe("carregarMaisAnotacoes", () => {
     const anotacoes = criarAnotacoes(45).slice(3);
     responderCom(anotacoes);
 
-    const mais = await carregarMaisAnotacoes({ busca: "", pagina: 2 }, 45);
+    const mais = await carregarMaisAnotacoes(SEM_FILTROS, { quantidade: 20, total: 45 });
 
     expect(mais).toEqual({ anotacoes: anotacoes.slice(0, 40), total: 42, isListaInteira: true });
   });
 
   it("não faz uma chamada por página quando a página pedida vai muito além do fim", async () => {
     responderCom(criarAnotacoes(25));
-    await carregarMaisAnotacoes({ busca: "", pagina: 10_000 }, 0);
+    await carregarMaisAnotacoes(SEM_FILTROS, { quantidade: 199_980, total: 0 });
     expect(consultas).toHaveLength(3);
   });
 
   it.each([
-    [{ busca: "", pagina: 0 }, 45],
-    [{ busca: "a".repeat(121), pagina: 2 }, 45],
-  ])("recusa consulta inválida sem chamar a api: %j", async (consulta, total) => {
-    await expect(carregarMaisAnotacoes(consulta, total)).resolves.toBeNull();
+    [SEM_FILTROS, 200_000],
+    [SEM_FILTROS, Number.NaN],
+    [{ busca: "a".repeat(121), situacao: "todas" }, 20],
+    [{ busca: "", situacao: "arquivadas" }, 20],
+  ])("recusa consulta inválida sem chamar a api: %j, %d", async (filtros, quantidade) => {
+    await expect(
+      carregarMaisAnotacoes(filtros as FiltrosAnotacoes, { quantidade, total: 45 }),
+    ).resolves.toBeNull();
     expect(consultas).toEqual([]);
   });
 
   it.each([429, 500])("devolve null quando a api responde %i", async (status) => {
     responderErro(status);
-    await expect(carregarMaisAnotacoes({ busca: "", pagina: 2 }, 45)).resolves.toBeNull();
+    await expect(carregarMaisAnotacoes(SEM_FILTROS, { quantidade: 20, total: 45 })).resolves.toBeNull();
   });
 
   it("devolve null quando a api está fora do ar", async () => {
     server.use(http.get(`${API_URL}/anotacoes`, () => HttpResponse.error()));
-    await expect(carregarMaisAnotacoes({ busca: "", pagina: 2 }, 45)).resolves.toBeNull();
+    await expect(carregarMaisAnotacoes(SEM_FILTROS, { quantidade: 20, total: 45 })).resolves.toBeNull();
   });
 
   it("leva a /entrar quando a sessão acabou", async () => {
     responderErro(401);
-    await expect(carregarMaisAnotacoes({ busca: "", pagina: 2 }, 45)).rejects.toMatchObject({
+    await expect(carregarMaisAnotacoes(SEM_FILTROS, { quantidade: 20, total: 45 })).rejects.toMatchObject({
       digest: expect.stringContaining("/entrar"),
     });
   });
